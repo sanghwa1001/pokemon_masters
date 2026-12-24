@@ -400,18 +400,98 @@ function playShinyEffect() {
 }
 
 
-// 같은 요소에 새 메시지를 시작하거나 cancelTypeMessage()를 부르면 이전 타이핑은 멈춤(onDone 없음)
+// ===================== 한국어 조사 =====================
+// 이름 끝 글자의 받침에 맞춰 조사를 하나로 붙임(예: 피카츄는, 리자몽은, 꼬마돌로, 이상해씨를).
+// 한글이 아닌 끝 글자는 읽는 소리로 판단 — X(엑스)·Y(와이)·Z(제트)·숫자 2(이) 등은 받침 없음,
+// ♀/♂ 같은 기호는 건너뛰고 그 앞 글자로 판단. 판단할 수 없으면 "은(는)"처럼 둘 다 적음
+const JOSA_PAIRS = { '은': ['은', '는'], '이': ['이', '가'], '을': ['을', '를'], '으로': ['으로', '로'] };
+// 한글 외 끝 글자 → 받침 종류(0 = 받침 없음, 8 = ㄹ, 그 외 = 다른 받침)
+const JOSA_NON_HANGUL_FINAL = {
+    X: 0, Y: 0, Z: 0, '0': 21, '1': 8, '2': 0, '3': 1, '4': 0, '5': 0, '6': 1, '7': 8, '8': 8, '9': 0
+};
+function hangulFinalOf(word) {
+    const text = String(word || '').replace(/[\s♀♂]+$/u, '');
+    const last = text.charAt(text.length - 1);
+    const code = last.charCodeAt(0) - 0xAC00;
+    if (code >= 0 && code <= 11171) return code % 28;
+    const upper = last.toUpperCase();
+    return upper in JOSA_NON_HANGUL_FINAL ? JOSA_NON_HANGUL_FINAL[upper] : null;
+}
+// josa('피카츄', '은') → '피카츄는', josa('꼬마돌', '으로') → '꼬마돌로'
+function josa(word, particle) {
+    const pair = JOSA_PAIRS[particle];
+    const fin = hangulFinalOf(word);
+    if (!pair) return `${word}${particle}`;
+    if (fin === null) return `${word}${pair[0]}(${pair[1]})`;
+    // "(으)로"만 ㄹ 받침(8)일 때도 받침 없는 쪽("로")을 씀
+    const noFinal = fin === 0 || (particle === '으로' && fin === 8);
+    return `${word}${noFinal ? pair[1] : pair[0]}`;
+}
+
+// ===================== 메시지 줄바꿈(조사 단위) =====================
+// 멘트를 만들 때 조사로 끝나는 어절 뒤에 MSG_BREAK(보이지 않는 표시)를 넣어 두면, 메시지창에 표시할 때:
+//   - 한 줄에 다 들어가면 줄을 바꾸지 않고
+//   - 넘치면 첫 줄에 들어가는 한도에서 가장 마지막 표시 자리에서 한 번만 줄을 바꿈
+// 폭은 그 메시지창의 실제 글꼴·폭으로 재서 판단함. 표시 자리가 하나도 안 맞으면 CSS(word-break: keep-all)가
+// 띄어쓰기 자리에서 알아서 줄을 바꿈. 직접 넣은 "\n"은 그대로 존중(그 줄 안에서만 위 규칙 적용)
+const MSG_BREAK = '\u2063';
+function layoutMessageBreaks(el, text) {
+    if (!text.includes(MSG_BREAK)) return text;
+    const stripped = text.split(MSG_BREAK).join('');
+    const cs = getComputedStyle(el);
+    const width = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    if (!(width > 0) || !el.parentElement) return stripped;
+
+    const probe = document.createElement('div');
+    ['fontFamily', 'fontSize', 'fontWeight', 'letterSpacing', 'lineHeight', 'wordBreak', 'overflowWrap']
+        .forEach(k => { probe.style[k] = cs[k]; });
+    probe.style.cssText += `position:absolute;left:0;top:0;visibility:hidden;white-space:pre-line;width:${width}px;padding:0;`;
+    el.parentElement.appendChild(probe);
+    const fitsOneLine = (t) => {
+        probe.textContent = t;
+        const range = document.createRange();
+        range.selectNodeContents(probe);
+        return new Set([...range.getClientRects()].map(r => Math.round(r.top))).size <= 1;
+    };
+
+    const lines = text.split('\n').map(line => {
+        const parts = line.split(MSG_BREAK);
+        const joined = parts.join('');
+        if (parts.length === 1 || fitsOneLine(joined)) return joined;
+        for (let i = parts.length - 2; i >= 0; i--) {
+            const head = parts.slice(0, i + 1).join('').trimEnd();
+            if (fitsOneLine(head)) return `${head}\n${parts.slice(i + 1).join('').trimStart()}`;
+        }
+        return joined;
+    });
+    probe.remove();
+    return lines.join('\n');
+}
+
+// 같은 요소에 새 메시지를 시작하거나 cancelTypeMessage()를 부르면 이전 타이핑은 멈춤(onDone 없음).
+// 아직 안 나온 글자도 투명하게(visibility:hidden) 미리 깔아 둬서 처음부터 최종 줄 수·줄 자리가 정해짐 —
+// 세로 가운데 정렬인 배틀 메시지창에서 2줄 멘트가 1줄일 때 가운데 떴다가 위로 밀리지 않게 함
 function typeMessage(el, text, charDelay, onDone) {
     const token = (el.typeMessageToken || 0) + 1;
     el.typeMessageToken = token;
     el.textContent = '';
     el.classList.remove('hidden');
+    text = layoutMessageBreaks(el, text); // 보이게 한 뒤에 재야 메시지창 폭이 잡힘
+    // flex 컨테이너라 글자를 한 덩어리로 묶어야 보이는 글자와 투명한 나머지가 한 문단으로 이어짐
+    const wrap = document.createElement('span');
+    const shown = document.createTextNode('');
+    const rest = document.createElement('span');
+    rest.style.visibility = 'hidden';
+    rest.textContent = text;
+    wrap.append(shown, rest);
+    el.appendChild(wrap);
     let i = 0;
     (function step() {
         if (el.typeMessageToken !== token) return;
         if (i < text.length) {
-            el.textContent += text[i];
             i++;
+            shown.data = text.slice(0, i);
+            rest.textContent = text.slice(i);
             setTimeout(step, charDelay);
         } else if (onDone) {
             onDone();
@@ -422,5 +502,3 @@ function typeMessage(el, text, charDelay, onDone) {
 function cancelTypeMessage(el) {
     el.typeMessageToken = (el.typeMessageToken || 0) + 1;
 }
-
-// 포획 성공 처리 — 메시지를 한 글자씩 보여준 뒤 2초 대기, 몬스터 교체 및 버튼 재표시

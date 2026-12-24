@@ -937,7 +937,7 @@ function handleFaint(side, onDone) {
         }
     };
 
-    const showFaintMessage = () => showBattleMessage(`${name}이(가) 쓰러졌다!`, afterVisual);
+    const showFaintMessage = () => showBattleMessage(`${josa(name, '이')}${MSG_BREAK} 쓰러졌다!`, afterVisual);
 
     fadeOutDataBox(side);
     if (side === 'ai') {
@@ -959,7 +959,7 @@ function switchAiToIndex(targetIndex, onDone, fromHidden = false) {
 
     const nextInfo = POKEMON_DATA[entry.id] || { name: '???' };
 
-    showBattleMessage(`상대가 ${nextInfo.name}을(를) 내보냈다!`, () => {
+    showBattleMessage(`상대가${MSG_BREAK} ${josa(nextInfo.name, '을')}${MSG_BREAK} 내보냈다!`, () => {
         const monsterObj = partyEntryToMonsterObj(entry);
         const preloadPromise = loadImage(monsterObj.src);
 
@@ -1119,7 +1119,7 @@ function resolveSingleAction(attackerSide, action, onDone, roll) {
         if (isPlayerAttacker) {
             const targetEntry = battleParty[action.switch];
             const name = (POKEMON_DATA[targetEntry.id] || {}).name || '???';
-            showBattleMessage(`${name}(으)로 교체했다!`, () => {
+            showBattleMessage(`${josa(name, '으로')}${MSG_BREAK} 교체했다!`, () => {
                 applyPlayerSwitch(action.switch, () => onDone(false));
             });
         } else {
@@ -1139,26 +1139,26 @@ function resolveSingleAction(attackerSide, action, onDone, roll) {
     // 공격이 "{공격자}의 공격!"처럼 먼저 선언 멘트를 띄우는 것과 똑같이,
     // 랭크업/회복도 성공/실패 멘트에 앞서 "{공격자}의 랭크업!"/"{공격자}의 회복!"을 먼저 보여줌
     if (actionType === 'rankup') {
-        showBattleMessage(`${attackerName}의 랭크업!`, () => {
+        showBattleMessage(`${attackerName}의${MSG_BREAK} 랭크업!`, () => {
             const rankBefore = isPlayerAttacker ? playerRank : aiRank;
             if (rankBefore >= BATTLE_RANK_MAX) {
-                showBattleMessage(`${attackerName}의 공격은 더 이상 오르지 않는다!`, () => onDone(false));
+                showBattleMessage(`${attackerName}의${MSG_BREAK} 공격은${MSG_BREAK} 더 이상 오르지 않는다!`, () => onDone(false));
                 return;
             }
             if (isPlayerAttacker) playerRank++; else aiRank++;
             // 올릴 수 있을 때만 칼춤 이펙트를 보여준 뒤 멘트
             playBattleEffect(attackerSide, BATTLE_EFFECTS.SWORDS_DANCE, () => {
-                showBattleMessage(`${attackerName}의 공격이 올랐다!`, () => onDone(false));
+                showBattleMessage(`${attackerName}의${MSG_BREAK} 공격이 올랐다!`, () => onDone(false));
             });
         });
         return;
     }
 
     if (actionType === 'heal') {
-        showBattleMessage(`${attackerName}의 회복!`, () => {
+        showBattleMessage(`${attackerName}의${MSG_BREAK} 회복!`, () => {
             const entry = isPlayerAttacker ? battleParty[activePartyIndex] : aiParty[activeAiIndex];
             if (entry.hp >= BATTLE_MON_MAX_HP) {
-                showBattleMessage(`${attackerName}은(는) 이미 체력이 가득하다!`, () => onDone(false));
+                showBattleMessage(`${josa(attackerName, '은')}${MSG_BREAK} 이미 체력이 가득하다!`, () => onDone(false));
                 return;
             }
             if (!isPlayerAttacker) aiHealUses++;
@@ -1166,7 +1166,7 @@ function resolveSingleAction(attackerSide, action, onDone, roll) {
             const to = Math.min(BATTLE_MON_MAX_HP, from + Math.round(BATTLE_MON_MAX_HP * BATTLE_HEAL_FRACTION));
             entry.hp = to;
             // 공격과 같은 순서 — HP가 먼저 차오른 뒤 성공 멘트
-            const showHealSuccess = () => showBattleMessage(`${attackerName}은(는) 체력을 회복했다!`, () => onDone(false));
+            const showHealSuccess = () => showBattleMessage(`${josa(attackerName, '은')}${MSG_BREAK} 체력을 회복했다!`, () => onDone(false));
             // HP회복 이펙트가 끝난 뒤 HP가 차오름
             playBattleEffect(attackerSide, BATTLE_EFFECTS.RECOVER, () => {
                 if (isPlayerAttacker) playerHpBar.animate(from, to, showHealSuccess);
@@ -1190,12 +1190,12 @@ function resolveSingleAction(attackerSide, action, onDone, roll) {
         ? `상대 ${(POKEMON_DATA[aiParty[activeAiIndex].id] || {}).name || '???'}`
         : ((POKEMON_DATA[selectedBattleId] || {}).name || '???');
 
-    showBattleMessage(`${attackerName}의 공격!`, () => {
+    showBattleMessage(`${attackerName}의${MSG_BREAK} 공격!`, () => {
         // 명중률: 랭크업/회복(자기 자신 대상)과 달리 공격만 빗나갈 수 있음(실제 포켓몬과 동일).
         // 빗나가면 데미지 계산 자체를 건너뛰고 바로 턴을 넘김 — 원작처럼 공격 연출 없이 멘트만 띄움
         const isHit = roll ? roll.hit : Math.random() < BATTLE_ACCURACY;
         if (!isHit) {
-            showBattleMessage(`${defenderName}에게는 맞지 않았다!`, () => onDone(false));
+            showBattleMessage(`${defenderName}에게는${MSG_BREAK} 맞지 않았다!`, () => onDone(false));
             return;
         }
 
@@ -1217,7 +1217,7 @@ function resolveSingleAction(attackerSide, action, onDone, roll) {
             let effMessage = null;
             // 상성 멘트 5단계 — 순수 상성(baseMult)만 봄(보정·치명타 제외)
             if (baseMult === 0) {
-                effMessage = `${defenderName}에게는 효과가 없는 것 같다...`;
+                effMessage = `${defenderName}에게는${MSG_BREAK} 효과가 없는 것 같다...`;
             } else if (baseMult >= 4) effMessage = '효과가 매우 굉장했다!!';
             else if (baseMult > 1) effMessage = '효과가 굉장했다!';
             else if (baseMult <= 0.25) effMessage = '효과가 매우 별로인 듯 하다...';
@@ -1978,7 +1978,7 @@ function renderBattleSwitchInlineMenu() {
                     mpSend('forcedSwitch', { idx });
                     battleAnimating = true; // 이미 보낸 선택의 연출은 끝까지 재생
                 }
-                // 배틀 시작 등장과 같은 "가랏! ~!" 멘트 후 등장 — 상대 쪽은 같은 시점에 "상대가 ~을(를)
+                // 배틀 시작 등장과 같은 "가랏! ~!" 멘트 후 등장 — 상대 쪽은 같은 시점에 "상대가 ~을/를
                 // 내보냈다!" 멘트 후 등장하므로(switchAiToIndex) 함께하기에서 양쪽 타이밍이 맞음.
                 // 두 쪽 모두 보이지 않는 상태에서 나오니 fromHidden으로 페이드아웃 대기를 건너뜀
                 showBattleMessage(`가랏! ${info.name}!`, () => {

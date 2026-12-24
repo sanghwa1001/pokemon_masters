@@ -65,6 +65,8 @@ window.loadPokedexFromFirebase = function(pokedexData) {
     // 치트 상태도 계정 경로에 저장 — 어느 기기로 로그인해도 그대로 유지
     dexCheatDexAll = !!pokedexData.cheatDexAll;
     dexCheatCaughtAll = !!pokedexData.cheatCaughtAll;
+    dexCheatDexSpecies = new Set(readDexIdSet(pokedexData.cheatDexSpecies));
+    dexCheatCaughtSpecies = new Set(readDexIdSet(pokedexData.cheatCaughtSpecies));
 };
 
 // 로그아웃 시 메모리 도감 비우기
@@ -72,8 +74,7 @@ window.resetPokedexLocal = function() {
     ownedDexSpecies = new Set();
     ownedDexForms = new Set();
     ownedDexShinyForms = new Set();
-    dexCheatDexAll = false;
-    dexCheatCaughtAll = false;
+    clearDexCheatFlags();
 };
 
 function dexFirebaseRef() {
@@ -91,28 +92,53 @@ function writeDexToFirebase(changes) {
 // ===================== 도감 치트 코드 (설정 화면에서 입력) =====================
 // 실제 포획 데이터(ownedDex*)는 건드리지 않고 표시만 바꿈 — 도감 초기화로 흔적 없이 되돌릴 수 있게.
 //   DexAll: 모두 이름 공개(안 잡은 건 흑백), CaughtAll: 모두 잡은 것처럼 컬러
+//   All 대신 도감 번호 4자리를 붙이면(Dex0025, Caught0006 등) 그 종 하나만 같은 효과
 let dexCheatDexAll    = false;
 let dexCheatCaughtAll = false;
+// 번호로 켠 종 단위 치트 — species 번호(문자열) Set
+let dexCheatDexSpecies    = new Set();
+let dexCheatCaughtSpecies = new Set();
+
+// 치트를 모두 끔 — 로그아웃과 도감 초기화가 함께 씀
+function clearDexCheatFlags() {
+    dexCheatDexAll = false;
+    dexCheatCaughtAll = false;
+    dexCheatDexSpecies = new Set();
+    dexCheatCaughtSpecies = new Set();
+}
+
+// 폼 id → 그 종 번호(문자열). 메가/거다이맥스도 기본형 종으로
+function dexSpeciesOfForm(id) {
+    const info = POKEMON_DATA[id];
+    return info && info.species ? String(info.species) : null;
+}
+// 이 종이 공개/포획 치트(전체 또는 번호) 대상인지
+function isSpeciesCheatUnlocked(species) {
+    return dexCheatDexAll || dexCheatDexSpecies.has(String(species)) || isSpeciesCheatColored(species);
+}
+function isSpeciesCheatColored(species) {
+    return dexCheatCaughtAll || dexCheatCaughtSpecies.has(String(species));
+}
 
 // 종/폼의 이름 공개·컬러 표시 여부 — 도감 렌더링은 모두 이 함수로만 ownedDex*를 조회함(치트 반영 지점)
 function isSpeciesUnlocked(species) {
-    return dexCheatDexAll || dexCheatCaughtAll || ownedDexSpecies.has(species);
+    return isSpeciesCheatUnlocked(species) || ownedDexSpecies.has(species);
 }
 function isSpeciesColored(species) {
-    return dexCheatCaughtAll || ownedDexSpecies.has(species);
+    return isSpeciesCheatColored(species) || ownedDexSpecies.has(species);
 }
 function isFormUnlocked(id) {
-    return dexCheatDexAll || dexCheatCaughtAll || ownedDexForms.has(id);
+    return isSpeciesCheatUnlocked(dexSpeciesOfForm(id)) || ownedDexForms.has(id);
 }
 function isFormColored(id) {
-    return dexCheatCaughtAll || ownedDexForms.has(id);
+    return isSpeciesCheatColored(dexSpeciesOfForm(id)) || ownedDexForms.has(id);
 }
 // 폼별 "색이 다른" 칸 전용 — 정확히 그 폼(id)을 이로치로 잡아본 적 있는지로 판정
 function isFormShinyUnlocked(id) {
-    return dexCheatDexAll || dexCheatCaughtAll || ownedDexShinyForms.has(id);
+    return isSpeciesCheatUnlocked(dexSpeciesOfForm(id)) || ownedDexShinyForms.has(id);
 }
 function isFormShinyColored(id) {
-    return dexCheatCaughtAll || ownedDexShinyForms.has(id);
+    return isSpeciesCheatColored(dexSpeciesOfForm(id)) || ownedDexShinyForms.has(id);
 }
 
 // 포획 성공 시 호출 — 몬스터의 species(메가/거다이맥스도 기본형 species로 귀속)를 도감에 등록하고,
@@ -149,7 +175,7 @@ function matchesDexSearch(species) {
     if (!q) return true;
 
     if (/^\d+$/.test(q)) {
-        return String(species).padStart(3, '0').includes(q);
+        return String(species).padStart(4, '0').includes(q);
     }
 
     if (!isSpeciesUnlocked(species)) return false; // 언락되지 않은 종은 이름으로 검색되지 않음
@@ -201,7 +227,7 @@ function renderDexList() {
 
         const num = document.createElement('div');
         num.className = 'dex-num';
-        num.textContent = `No.${String(species).padStart(3, '0')}`;
+        num.textContent = `No.${String(species).padStart(4, '0')}`;
 
         // 미언락 종은 아이콘 이미지를 검은 실루엣(그림자)으로, 언락됐지만 실제로 안 잡은 종은
         // (치트 DexAll) 흑백(grayscale)으로, 실제로(또는 치트 CaughtAll로) 잡은 종은 원래 색으로 표시
@@ -461,7 +487,7 @@ function openDexInfo(species) {
     const repId = dexRepresentativeId(species);
 
     dexInfoCurrentSpecies = species;
-    dexInfoNumEl.textContent = `No.${String(species).padStart(3, '0')}`;
+    dexInfoNumEl.textContent = `No.${String(species).padStart(4, '0')}`;
 
     renderDexFormGrid(species, repId);
 
@@ -573,9 +599,11 @@ function resetDexData() {
     ownedDexSpecies = new Set();
     ownedDexForms = new Set();
     ownedDexShinyForms = new Set();
-    dexCheatDexAll = false;
-    dexCheatCaughtAll = false;
-    writeDexToFirebase({ species: null, forms: null, shinyForms: null, cheatDexAll: false, cheatCaughtAll: false });
+    clearDexCheatFlags();
+    writeDexToFirebase({
+        species: null, forms: null, shinyForms: null,
+        cheatDexAll: false, cheatCaughtAll: false, cheatDexSpecies: null, cheatCaughtSpecies: null
+    });
 
     renderDexList(); // 화면 전환은 하지 않고 목록 데이터만 배경에서 최신화(치트 코드 적용 방식과 동일)
 }
@@ -623,7 +651,25 @@ dexCheatBtn.addEventListener('click', showDexCheatPage);
 function applyDexCheatCode() {
     const code = dexCheatInputEl.value.trim();
 
-    if (code === 'DexAll') {
+    // 번호 치트: Dex/Caught + 도감 번호 4자리(도감 표기와 같게 앞의 0까지 — Dex0025 O, Dex25 X)
+    const numMatch = /^(Dex|Caught)(\d{4})$/.exec(code);
+    const numSpecies = numMatch ? String(Number(numMatch[2])) : null;
+
+    if (numMatch && !NORMAL_BY_SPECIES[numSpecies]) {
+        dexCheatFeedbackEl.textContent = '없는 도감 번호입니다';
+        dexCheatFeedbackEl.className = 'error';
+        return;
+    } else if (numMatch) {
+        const label = `${(POKEMON_DATA[dexRepresentativeId(numSpecies)] || {}).name || '???'}(No.${numSpecies.padStart(4, '0')})`;
+        const [set, path, text] = {
+            Dex:    [dexCheatDexSpecies, 'cheatDexSpecies', '도감이 공개되었습니다'],
+            Caught: [dexCheatCaughtSpecies, 'cheatCaughtSpecies', '도감이 완성되었습니다'],
+        }[numMatch[1]];
+        set.add(numSpecies);
+        writeDexToFirebase({ [`${path}/${numSpecies}`]: true });
+        dexCheatFeedbackEl.textContent = `${label}의 ${text}`;
+        dexCheatFeedbackEl.className = 'success';
+    } else if (code === 'DexAll') {
         dexCheatDexAll = true;
         writeDexToFirebase({ cheatDexAll: true });
         dexCheatFeedbackEl.textContent = '도감이 공개되었습니다';

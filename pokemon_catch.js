@@ -223,7 +223,7 @@ function pickFailType(bst, category) {
     return 3;
 }
 
-// 카테고리별 스프라이트 폴더 (9세대 확장분은 정지 PNG 스프라이트시트 — animateSpriteSheet 참고)
+// 카테고리별 스프라이트 폴더 (9세대 확장분은 정지 PNG 스프라이트시트 — script.js의 startFilmstrip 참고)
 const ICON_FOLDER = {
     normal: { base: 'icon',      shiny: 'icon_shiny' },
     mega:   { base: 'icon_mega', shiny: 'icon_mega_shiny' },
@@ -449,7 +449,8 @@ function onCaptureSuccess() {
     const nextMonster = pickRandomMonster();
     const preloadPromise = loadImage(nextMonster.src);
 
-    const message = `신난다!\n${currentMonsterName}을(를) 잡았다`;
+    // "신난다!" 뒤는 항상 줄바꿈(고정). 둘째 줄은 다른 멘트와 같은 규칙(script.js layoutMessageBreaks)
+    const message = `신난다!\n${josa(currentMonsterName, '을')}${MSG_BREAK} 잡았다`;
     typeMessage(captureMessageEl, message, CAPTURE_CHAR_DELAY, () => {
         setTimeout(() => {
             captureMessageEl.classList.add('hidden');
