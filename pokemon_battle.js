@@ -1,16 +1,17 @@
 // ===================== pokemon_battle.js (3v3 대결 — 혼자하기(AI)·함께하기(pvp) 공통 엔진) =====================
-// pokemon_pokedex.js(openDexModal/dexPickerMode)와 pokemon_catch.js(initGame)를 그대로
+// pokemon_pokedex.js(openDexModal/dexPickerMode)와 pokemon_catch.js(pickRandomMonster/getCpMultiplier)를 그대로
 // 가져다 쓰므로 가장 마지막에 로드되어야 함.
 
 const battleBtn   = document.getElementById('battle-btn');
 const battlePreviewScreen  = document.getElementById('battle-preview-screen');
 const battlePreviewCloseBtn = document.getElementById('battle-preview-close-btn');
 // 함께하기 대기(턴 행동 선택/강제 교체/불러오기 신호) 제한시간 타이머 — battle-preview-screen
-// 안, 닫기(×) 버튼과 대칭 위치·여백. 파티 선택 대기 전용은 #dex-wait-timer(아래 도감 요소 쪽)
+// 안, 닫기(×) 버튼 바로 왼쪽. 파티 선택 대기 전용은 #dex-wait-timer(아래 도감 요소 쪽)
 const battleTurnTimerEl = document.getElementById('battle-turn-timer');
 const battleBackSpriteBoxEl = document.getElementById('battle-back-sprite-box');
 const battleBackSpriteEl   = document.getElementById('battle-back-sprite');
-const battleBackShinyEffectEl = document.getElementById('battle-back-shiny-effect');
+const mySprite = createFieldSprite('back', battleBackSpriteBoxEl, battleBackSpriteEl,
+    document.getElementById('battle-back-shiny-effect'), FIELD_SPOT.player);
 const battleBackNameEl     = document.getElementById('battle-back-name');
 const battleBackTypesEl    = document.getElementById('battle-back-types');
 const battleBackInfoTextEl = document.getElementById('battle-back-info-text');
@@ -35,191 +36,17 @@ const battleResultRetryBtn  = document.getElementById('battle-result-retry-btn')
 // 포켓몬 도감 모달 요소
 const dexBattleSlotRowEl = document.getElementById('dex-battle-slot-row');
 const dexBattleActionRowEl = document.getElementById('dex-battle-action-row');
-// 함께하기 파티 선택 대기 제한시간 타이머 — dex-box 안, 닫기(×) 버튼과 대칭 위치·여백
+// 함께하기 파티 선택 대기 제한시간 타이머 — dex-box 안, 위쪽 가운데
 const dexWaitTimerEl = document.getElementById('dex-wait-timer');
 const dexBattleDecideBtn = document.getElementById('dex-battle-decide-btn');
 const dexBattleRandomBtn = document.getElementById('dex-battle-random-btn');
 
-// 도감 설정 화면(⚙ 버튼으로 진입) 요소 — 설정 목록 화면 + 도감 초기화/치트 코드 전용 페이지
-// (토글 패널이 아니라 완전히 별도 화면으로 전환됨)
-const BACK_FOLDER = {
-    normal: { base: 'back',      shiny: 'back_shiny' },
-    mega:   { base: 'back_mega', shiny: 'back_mega_shiny' },
-    gmax:   { base: 'back_gmax', shiny: 'back_gmax_shiny' },
-};
-
-// folder(=BACK_SPRITE_OFFSETS 1단계 키)와 fileId(=2단계 키)를 src와 함께 묶어서 반환 —
-// displayBackSprite()가 이 folder/fileId로 BACK_SPRITE_OFFSETS에서 하단 여백(gap)을 바로 조회함
-function backSpriteInfo(id, isShiny) {
-    const info = POKEMON_DATA[id];
-    if (!info) return null;
-    const category = info.category;
-    const folders = BACK_FOLDER[category] || BACK_FOLDER.normal;
-    const folder = isShiny ? folders.shiny : folders.base;
-    const fileId = id; // 이제 normal 카테고리도 폼별 전용 뒷모습이 대부분 있어서(back/back_shiny 1462장,
-                        // front와 1:1) 폼 id 그대로 시도 — 못 찾으면 displayBackSprite()의 probe.onerror가
-                        // baseBackSpriteInfo()(종 단위 폴백)로 자동 대체함
-    return { folder, fileId, src: `${SPRITE9_ROOT}/${folder}/${fileId}.png` };
-}
-
-function baseBackSpriteInfo(id, isShiny) {
-    const info = POKEMON_DATA[id];
-    if (!info) return null;
-    const folder = isShiny ? BACK_FOLDER.normal.shiny : BACK_FOLDER.normal.base;
-    return { folder, fileId: info.species, src: `${SPRITE9_ROOT}/${folder}/${info.species}.png` };
-}
-
-// 등장 카테고리(일반 97% / 메가 2.5% / 거다이맥스 0.5%)를 먼저 정하고 그 안에서 고름.
-// 일반은 종 먼저 → 폼 순서로 균등 선택해 폼이 많은 종으로 쏠리지 않게 함
-let backSpriteAnimTimerId = null;
-let currentBackSpriteToken = 0; // 재생 도중 다른 포켓몬으로 바뀌었는지 추적(비동기 로딩 대비)
-// 내 포켓몬(뒷모습)의 화면상 그림 높이(px) — 기절 연출이 땅 라인·하강 거리 계산에 씀
-let currentBackContentHeight = 0;
-// 애니메이션 중 0번 프레임보다 가장 위로 솟는 높이(화면 px, BACK_SPRITE_OFFSETS topSafety × 배율) — 기절 연출이
-// 이만큼 더 내려가야 솟는 프레임이 땅 라인 위로 튀어나오지 않음
-let currentBackRiseHeight = 0;
-// 현재 내 포켓몬(뒷모습)의 이펙트 크기(px) — getEffectSize(off.effectW, off.effectH, 표시 배율), displayBackSprite()가
-// 갱신함. 이로치 등장 이펙트와 칼춤/HP회복 이펙트가 같은 값을 씀
-let currentBackEffectSize = 0;
-// 현재 내 포켓몬(뒷모습)의 키(px) — 모든 프레임 평균 세로(effectH) × 표시 배율. 이펙트 위치(offsetY) 기준
-let currentBackEffectBodyHeight = 0;
-
-function stopBackSpriteAnimation() {
-    if (backSpriteAnimTimerId !== null) {
-        clearInterval(backSpriteAnimTimerId);
-        backSpriteAnimTimerId = null;
-    }
-}
-
-let backShinyAnimTimerId = null;
-function stopBackShinyAnimation() {
-    if (backShinyAnimTimerId !== null) {
-        clearInterval(backShinyAnimTimerId);
-        backShinyAnimTimerId = null;
-    }
-}
-
-// 내 포켓몬(뒷모습)용 이로치 등장 이펙트 — 야생용 playShinyEffect()와 같은 playFrameEffect 사용
-function playBackShinyEffect(boxEl, size) {
-    stopBackShinyAnimation();
-    backShinyAnimTimerId = playFrameEffect(battleBackShinyEffectEl, boxEl, size, currentBackEffectBodyHeight, SHINY_EFFECT, () => {
-        backShinyAnimTimerId = null;
-    });
-}
-
-// 뒷모습도 앞모습(displayMonsterSprite)과 같은 방식으로 재생·크기 계산하고, 그림 하단이
-// 이름표에 닿도록 바깥 박스(boxEl) 위치를 역산함. spriteEl은 그림을 그리는 안쪽 레이어.
-// _NORMAL/_SHINY 명단: 형제 폼은 애니메이션인데 이 폼만 정지 이미지라 원본 캔버스 크기가 안 맞는
-// 종 → 크기 계산에만 형제 폼 높이를 씀(일반/이로치가 따로라 명단도 분리)
-const BACK_SPRITE_SIZE_REF_SPECIES_NORMAL = {
-    '716': '716-1',           // 제르네아스: 716(정지) vs 716-1(애니메이션, 활동 모드) — 실제 형제가 있음
-    '172-1': '172',
-    '791-1': '791',
-    '792-1': '792',
-    '802-1': '802',
-    '893-1': '893',
-};
-const BACK_SPRITE_SIZE_REF_SPECIES_SHINY = {
-    '716': '716-1',
-    '25-1': '25', '25-2': '25', '25-3': '25', '25-4': '25', '25-5': '25', '25-6': '25',
-    '172-1': '172',
-    '791-1': '791',
-    '792-1': '792',
-    '802-1': '802',
-    '893-1': '893',
-};
-
-const BACK_INFO_GAP = 5; // px — 그림과 정보블록(hp바+이름표) 사이 간격
-function displayBackSprite(boxEl, spriteEl, id, isShiny) {
-    stopBackSpriteAnimation();
-    stopBackShinyAnimation();
-    battleBackShinyEffectEl.classList.add('hidden');
-    const token = ++currentBackSpriteToken;
-
-    const renderFrom = (info, isFallback) => {
-        const probe = new Image();
-        probe.onload = () => {
-            if (token !== currentBackSpriteToken) return; // 그 사이 다른 포켓몬으로 바뀌었으면 무시
-
-            const naturalW = probe.naturalWidth, naturalH = probe.naturalHeight;
-            // w가 h의 정확한 배수일 때만 정사각형 프레임 시트로 나눔, 아니면 전체를 1프레임으로 —
-            // build_back_offsets_xywh.py의 frame_w 판정과 같아야 오프셋 실측값과 맞음
-            const frameCount = (naturalH > 0 && naturalW % naturalH === 0) ? Math.max(1, naturalW / naturalH) : 1;
-            const frameW = frameCount > 1 ? naturalH : naturalW;
-            const frameH = naturalH;
-
-            // BACK_SPRITE_OFFSETS의 x/y/w/h는 "원본 프레임 픽셀" 기준 실측값 — displayMonsterSprite()와
-            // 동일한 계산에 쓰임(아래 dx/dy/artworkBottomY 참고)
-            const off = (typeof BACK_SPRITE_OFFSETS !== 'undefined' &&
-                         BACK_SPRITE_OFFSETS[info.folder] &&
-                         BACK_SPRITE_OFFSETS[info.folder][info.fileId]) || { x: 0, y: 0, w: frameW, h: frameH };
-
-            // 명단에 있는 종은 크기 계산에만 형제 폼 높이를 씀 — 위치·프레임 자르기는 자기 값
-            const refSpeciesId = isShiny ? BACK_SPRITE_SIZE_REF_SPECIES_SHINY[id] : BACK_SPRITE_SIZE_REF_SPECIES_NORMAL[id];
-            const refOff = refSpeciesId && BACK_SPRITE_OFFSETS[info.folder] && BACK_SPRITE_OFFSETS[info.folder][refSpeciesId];
-            const effectiveFrameH = (refOff && off.h) ? (refOff.h * frameH / off.h) : frameH;
-
-            const boxWidth = boxEl.clientWidth || parseFloat(getComputedStyle(boxEl).width) || 160;
-            const scale = boxWidth / SPRITE_REFERENCE_SIZE;
-            // 세로 기준 배율로 종족 간 크기감을 맞추고 가로세로 비율은 원본 유지
-            const displayH = Math.min(effectiveFrameH * scale, boxWidth);
-            const pixelScale = frameH > 0 ? displayH / frameH : 1;
-            const displayW = frameW * pixelScale;
-
-            spriteEl.style.backgroundRepeat = 'no-repeat';
-            spriteEl.style.backgroundImage = `url("${info.src}")`;
-            spriteEl.style.width  = `${displayW}px`;
-            spriteEl.style.height = `${displayH}px`;
-            spriteEl.style.backgroundSize = `${displayW * frameCount}px ${displayH}px`;
-
-            const dx = off.x * pixelScale;
-            const dy = off.y * pixelScale;
-            spriteEl.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
-
-            // 그림 실제 하단(off.h)이 이름표 상단에 닿도록 박스 위치를 역산(alignWildMonsterTopToHpBar의 대칭)
-            const boxHeight = boxEl.clientHeight || parseFloat(getComputedStyle(boxEl).height) || 0;
-            const artworkBottomY = (boxHeight / 2) + ((off.h || frameH) * pixelScale) / 2;
-            // 다른 프레임이 0번보다 아래로 더 내려와도 간격이 BACK_INFO_GAP 이상이 되게 bottomSafety만큼 위로 올림
-            const bottomSafety = off.bottomSafety || 0;
-            // 이름표 상단이 "그림이 원래 닿는 지점"이지만, BACK_INFO_GAP만큼 위로 더 띄워서
-            // 그림과 정보블록 사이 5px 간격을 유지함
-            const targetY = battleBackInfoEl.offsetTop - BACK_INFO_GAP; // 데이터 박스 위쪽 끝에서 BACK_INFO_GAP 위
-            boxEl.style.top = `${targetY - artworkBottomY - bottomSafety * pixelScale}px`;
-
-            // 기절 연출에서 상대(AI) 쪽과 동일하게 재사용할 수 있도록, 이로치 여부와 상관없이 항상 저장
-            currentBackContentHeight = (off.h || frameH) * pixelScale;
-            currentBackRiseHeight = (off.topSafety || 0) * pixelScale;
-            currentBackEffectSize = getEffectSize(off.effectW || off.w || frameW, off.effectH || off.h || frameH, pixelScale);
-            currentBackEffectBodyHeight = (off.effectH || off.h || frameH) * pixelScale;
-
-            if (isShiny) playBackShinyEffect(boxEl, currentBackEffectSize);
-
-            backSpriteAnimTimerId = startFilmstrip(spriteEl, displayW, frameCount);
-        };
-        probe.onerror = () => {
-            if (token !== currentBackSpriteToken) return;
-            // 정확한 폼(메가/거다이맥스 등) 뒷모습 파일이 소스에 없는 경우, 기본 폼 뒷모습으로 한 번만 재시도
-            if (!isFallback) {
-                const fallbackInfo = baseBackSpriteInfo(id, isShiny);
-                if (fallbackInfo) renderFrom(fallbackInfo, true);
-            }
-        };
-        probe.src = info.src;
-    };
-
-    const info = backSpriteInfo(id, isShiny);
-    if (info) renderFrom(info, false);
-}
-
-// 데이터 박스 안 이름 줄(이름 + 타입 아이콘)의 시작 위치는 CSS로 고정(패널 왼쪽 가장자리에서 10px)이고, 가장 긴 이름
-// (무한다이맥스 무한다이노)도 오른쪽 한계 안에 들어옴. 그보다 더 긴 이름이 생겨 한계를 넘는 경우에만 마지막 수단으로
-// 이름 글자 크기를 줄임(15px → 최소 11px, 0.5px씩). 비교는 줄 오른쪽 끝(offsetLeft + offsetWidth) 기준
+// 데이터 박스 안 이름 줄(이름 + 타입 아이콘 또는 CP)이 오른쪽 한계를 넘으면 글자 크기를 줄임(15px → 최소 11px, 0.5px씩).
+// 비교는 줄 오른쪽 끝(offsetLeft + offsetWidth) 기준, 게임창 안쪽 좌표
 const BATTLE_NAME_FONT_MAX = 15;
 const BATTLE_NAME_FONT_MIN = 11;
-const NAME_ROW_RIGHT_IN_BOX = 256; // px — 상대(포획 포함) 데이터 박스 안 이름 줄 오른쪽 한계(박스 x256 = 박스 오른쪽 끝 260 − 여백 4)
-const FOE_NAME_ROW_RIGHT = 60 + NAME_ROW_RIGHT_IN_BOX;   // 316 — 배틀 상대 박스 왼쪽 60px 기준(게임창 안쪽 좌표)
-const CATCH_NAME_ROW_RIGHT = 45 + NAME_ROW_RIGHT_IN_BOX; // 301 — 포획 박스 왼쪽 45px 기준
-const ME_NAME_ROW_RIGHT  = 275;  // px — 내 박스 패널의 비스듬한 오른쪽 가장자리(이름 줄 높이에서 x≈279) − 여백 4
+const FOE_NAME_ROW_RIGHT = 253; // 상대·야생(박스 x233)
+const ME_NAME_ROW_RIGHT  = 616; // 내 포켓몬(박스 x256)
 // extraEls: 같은 줄에서 함께 줄여야 하는 글자(포획 게임의 CP 값 등). 이름과 같은 크기로 같이 줄임
 function fitBattleName(nameEl, rowEl, maxRight, extraEls = []) {
     const els = [nameEl, ...extraEls];
@@ -230,32 +57,7 @@ function fitBattleName(nameEl, rowEl, maxRight, extraEls = []) {
     }
 }
 
-// 상대 쪽은 오른쪽 위 데이터 박스(위 6px) 아래에 스프라이트가 아래로 자람. 내 쪽은 왼쪽 아래 데이터 박스 위에 스프라이트가 서 있음.
-// #monster의 top은 그림 위쪽 끝(SPRITE_OFFSETS 실측)이 상대 데이터 박스 바로 아래에 닿도록 역산함
-const FOE_DATABOX_TOP = 6;     // px, #game-container 상단 기준 — style.css #monster-info.battle-hp-style의 top과 같아야 함
-const DATABOX_HEIGHT = 62;     // px, databox_thin*.png 높이
-const WILD_INFO_GAP = 5;       // px — 데이터 박스와 상대 스프라이트 사이 간격
-function alignWildMonsterTopToHpBar(picked) {
-    // 이 콜백이 예약된 뒤(이미지 로딩 등으로 지연되는 사이) 배틀 프리뷰가 이미 닫혔으면, 지금은
-    // #monster가 실제 포획 게임 용도로 쓰이고 있는 것이므로 절대 위치를 건드리면 안 됨
-    if (!battlePreviewActive) return;
-    const off = getFrontSpriteMetrics(picked.id, picked.isShiny) || {};
-    const contentH = off.h || currentMonsterFrameSize;
-    const pixelScale = currentMonsterFrameSize > 0 ? (currentMonsterDisplaySize / currentMonsterFrameSize) : 1;
-
-    const boxHeight = monster.clientHeight || parseFloat(getComputedStyle(monster).height) || 0;
-    const artworkTopY = (boxHeight / 2) - (contentH * pixelScale) / 2; // 박스 상단 기준 그림 윗쪽 끝 위치
-
-    // 다른 프레임이 0번보다 위로 더 솟아도 간격이 WILD_INFO_GAP 이상이 되게 topSafety만큼 아래로 내림
-    const topSafety = off.topSafety || 0;
-
-    const databoxBottom = FOE_DATABOX_TOP + DATABOX_HEIGHT;
-    monster.style.top = `${databoxBottom + WILD_INFO_GAP - artworkTopY + topSafety * pixelScale}px`;
-    // 가로 위치는 .battle-side-right(CSS, 고정 오프셋)로 처리 — 원본 게임(PLAYER_BASE_X/FOE_BASE_X)과
-    // 동일하게 계산 없는 고정값
-}
-
-// ===================== 3v3 AI 트레이너 배틀 엔진 =====================
+// ===================== 3v3 배틀 엔진(혼자하기·함께하기 공통) =====================
 // 데미지 = (기준값 + 종족치 보너스) × 타입 상성 × 랭크업 × 치명타. 선공은 매 턴 50:50.
 // 기술은 공격/랭크업/회복 3개로 고정하고, 공격은 자기 타입 중 유리한 쪽 배율을 씀.
 // 내 행동 → 상대 행동 → 판정 구조라서 AI는 즉시 응답하고, 함께하기(pvp)는 그 자리만 네트워크로 바꿈
@@ -456,7 +258,7 @@ function pickAiTeam() {
 }
 
 // battleParty/aiParty의 {id, isShiny} 엔트리를 pickRandomMonster()와 같은 모양의 "표시용 몬스터
-// 객체"로 바꿔줌 — initGame()/displayMonsterSprite() 등 기존 함수가 그 모양을 그대로 기대하기 때문
+// 객체"로 바꿔줌 — foeSprite.show()/updateMonsterInfo() 등 기존 함수가 그 모양을 그대로 기대하기 때문
 function partyEntryToMonsterObj(entry) {
     const info = POKEMON_DATA[entry.id] || { name: '???', bst: 0, category: 'normal' };
     const category = info.category || 'normal';
@@ -594,7 +396,7 @@ function pickAiTurnAction(aiEntry, defenderId, defenderHp) {
 // hp 비율(0~1)을 채움 요소의 폭과 색(overlay_hp.png 초록/노랑/빨강 3단의 위치)에 반영 —
 // 전투 화면 hp바와 상태 확인 창의 막대가 같이 씀
 // trackRatio: 채움 요소의 부모 폭 대비 hp 트랙(96px) 폭 — 상태 확인 창 막대는 138px 틀(96/138),
-// 배틀 데이터 박스는 260px 박스(96/260). 상수는 아래 aiHpBar/playerHpBar보다 먼저 선언돼야 함(const 초기화 순서)
+// 배틀 데이터 박스는 260px 박스(96/260). 상수는 위쪽 aiHpBar/playerHpBar보다 먼저 선언돼야 함(const 초기화 순서)
 function applyHpFill(fillEl, frac, trackRatio = HP_TRACK_RATIO_FRAME) {
     fillEl.style.width = `${trackRatio * frac * 100}%`;
     let bandY = '0%';
@@ -606,14 +408,14 @@ function applyHpFill(fillEl, frac, trackRatio = HP_TRACK_RATIO_FRAME) {
 // hp바 하나 — animate(from, to, onDone), reset(hp), cancel()
 function createHpBarController(fillEl, trackRatio = HP_TRACK_RATIO_FRAME) {
     let displayedHp = BATTLE_MON_MAX_HP;
-    let animId = null;
+    let stopAnim = null;
 
     function render() {
         applyHpFill(fillEl, Math.max(0, Math.min(1, displayedHp / BATTLE_MON_MAX_HP)), trackRatio);
     }
 
     function cancel() {
-        if (animId !== null) { cancelAnimationFrame(animId); animId = null; }
+        if (stopAnim) { stopAnim(); stopAnim = null; }
     }
 
     function animate(fromVal, toVal, onDone) {
@@ -624,19 +426,13 @@ function createHpBarController(fillEl, trackRatio = HP_TRACK_RATIO_FRAME) {
             if (onDone) onDone();
             return;
         }
-        const startTime = performance.now();
-        const step = (now) => {
-            const t = Math.min(1, (now - startTime) / BATTLE_HP_BAR_CHANGE_TIME);
+        stopAnim = playFrames(BATTLE_HP_BAR_CHANGE_TIME, (t) => {
             displayedHp = fromVal + (toVal - fromVal) * t;
             render();
-            if (t < 1) {
-                animId = requestAnimationFrame(step);
-            } else {
-                animId = null;
-                if (onDone) onDone();
-            }
-        };
-        animId = requestAnimationFrame(step);
+            if (t < 1) return;
+            stopAnim = null;
+            if (onDone) onDone();
+        });
     }
 
     function reset(hp) {
@@ -655,14 +451,15 @@ const WILD_FAINT_CLEAR_BUFFER = 24;    // px — 머리끝까지 땅 밑으로 �
 const WILD_FAINT_MIN_DURATION = 300;   // ms
 const WILD_FAINT_MAX_DURATION = 900;   // ms
 
-// 기절 연출 공통 — 그림 최하단에 clip-path로 땅 라인을 고정하고 안쪽 그림만 아래로 미끄러뜨림.
-// riseOnScreen: 애니메이션 중 가장 위로 솟는 높이 — 솟는 프레임도 땅 라인 위로 안 튀어나오게 더 내림
-function playFaintSink(boxEl, spriteEl, contentHeightOnScreen, riseOnScreen, stopAnim, onComplete) {
+// 기절 연출 공통 — 발판 위치에 clip-path로 땅 라인을 고정하고 안쪽 그림만 아래로 미끄러뜨림.
+// field: foeSprite 또는 mySprite(땅과 그림 높이는 layout 값)
+function playFaintSink(field, onComplete) {
+    const { boxEl, spriteEl, layout } = field;
     const boxHeight = boxEl.clientHeight || parseFloat(getComputedStyle(boxEl).height) || 0;
-    const artworkBottomY = (boxHeight / 2) + (contentHeightOnScreen / 2);
-    const groundClipInset = Math.max(0, boxHeight - artworkBottomY);
+    const groundClipInset = boxHeight / 2 - layout.ground; // 땅이 박스 아래쪽 끝보다 낮으면 음수(그만큼 더 보임)
 
-    const travelDistance = contentHeightOnScreen + (riseOnScreen || 0) + WILD_FAINT_CLEAR_BUFFER;
+    // 그림 윗부분(솟는 프레임 포함)까지 땅 아래로 내려감
+    const travelDistance = layout.ground + layout.top + WILD_FAINT_CLEAR_BUFFER;
     const duration = Math.min(WILD_FAINT_MAX_DURATION,
         Math.max(WILD_FAINT_MIN_DURATION, travelDistance / WILD_FAINT_SPEED));
 
@@ -675,30 +472,21 @@ function playFaintSink(boxEl, spriteEl, contentHeightOnScreen, riseOnScreen, sto
     spriteEl.style.transform = `${restoreTransform} translateY(${travelDistance}px)`;
 
     setTimeout(battleCallback(() => {
-        stopAnim();
+        field.stop();
         onComplete();
     }), duration);
 }
 
-// 상대(AI) 포켓몬 기절 연출 — #monster 기준, 그림 높이는 SPRITE_OFFSETS 실측값(0번 프레임) × 표시 배율
+// 상대 포켓몬 기절 연출
 function playAiFaintAnimation(onComplete) {
-    stopShinyAnimation();
-    shinyEffect.classList.add('hidden');
-
-    const off = getFrontSpriteMetrics(currentMonsterId, currentIsShiny) || {};
-    const contentH = off.h || currentMonsterFrameSize;
-    const pixelScale = currentMonsterFrameSize > 0 ? (currentMonsterDisplaySize / currentMonsterFrameSize) : 1;
-    playFaintSink(monster, monster.querySelector('#monster-sprite'), contentH * pixelScale,
-        (off.topSafety || 0) * pixelScale, stopSpriteAnimation, onComplete);
+    foeSprite.stopShiny();
+    playFaintSink(foeSprite, onComplete);
 }
 
-// 내 포켓몬(뒷모습) 기절 연출 — 그림 높이는 displayBackSprite()가 저장해 둔 currentBackContentHeight
-// (BACK_SPRITE_OFFSETS 실측값 × 표시 배율). 상대 쪽과 같은 공통 로직(playFaintSink)을 씀
+// 내 포켓몬 기절 연출
 function playPlayerFaintAnimation(onComplete) {
-    stopBackShinyAnimation();
-    battleBackShinyEffectEl.classList.add('hidden');
-    playFaintSink(battleBackSpriteBoxEl, battleBackSpriteEl, currentBackContentHeight || 0,
-        currentBackRiseHeight || 0, stopBackSpriteAnimation, onComplete);
+    mySprite.stopShiny();
+    playFaintSink(mySprite, onComplete);
 }
 
 // ===================== 공격 연출 =====================
@@ -732,13 +520,14 @@ function battleSpriteBoxOf(side) {
     return side === 'player' ? battleBackSpriteBoxEl : monster;
 }
 
-// 공격자가 상대 쪽(내 포켓몬은 위, 상대는 아래)으로 빠르게 튀어나갔다가 천천히 돌아옴
+// 공격자가 상대 쪽(내 포켓몬은 오른쪽 위, 상대는 왼쪽 아래)으로 빠르게 튀어나갔다가 천천히 돌아옴
 function playAttackLunge(attackerSide, onDone) {
-    const dy = attackerSide === 'player' ? -ATTACK_LUNGE_DISTANCE : ATTACK_LUNGE_DISTANCE;
+    const dx = attackerSide === 'player' ? ATTACK_LUNGE_DISTANCE : -ATTACK_LUNGE_DISTANCE;
+    const dy = -dx / 2;
     const total = ATTACK_LUNGE_OUT_MS + ATTACK_LUNGE_BACK_MS;
     playBattleAnim(battleSpriteBoxOf(attackerSide), [
-        { translate: '0 0', easing: 'ease-out' },
-        { translate: `0 ${dy}px`, offset: ATTACK_LUNGE_OUT_MS / total, easing: 'ease-in-out' },
+        { translate: '0 0', easing: EASE.out },
+        { translate: `${dx}px ${dy}px`, offset: ATTACK_LUNGE_OUT_MS / total, easing: EASE.inOut },
         { translate: '0 0' },
     ], total, onDone);
 }
@@ -763,13 +552,7 @@ const BATTLE_EFFECTS = {
     RECOVER:      { src: 'images/pokemon/battle/recover.png',      frameCount: 9 },
 };
 
-// 첫 재생 때 그림이 늦게 떠서 깜빡이지 않도록 미리 받아둠
-Object.values(BATTLE_EFFECTS).forEach(effect => { loadImage(effect.src); });
-
-// 내 쪽/상대 쪽 이펙트 요소를 따로 둠 — 각자 자기 hp바/이름표와 같은 층에 있어야 hp바가 이펙트 위에
-// 그려짐(상대 hp바는 배틀 화면 밖 게임 컨테이너에 있어서, 배틀 화면 안의 요소로는 그 아래에 그릴 수 없음)
 const battleMoveEffectEl = document.getElementById('battle-move-effect');
-const battleFoeMoveEffectEl = document.getElementById('battle-foe-move-effect');
 let battleEffectTimerId = null;
 
 function stopBattleEffect() {
@@ -778,43 +561,32 @@ function stopBattleEffect() {
         battleEffectTimerId = null;
     }
     battleMoveEffectEl.classList.add('hidden');
-    battleFoeMoveEffectEl.classList.add('hidden');
 }
 
 // side 쪽 포켓몬 위에 이펙트를 한 번 재생 — 이로치 이펙트와 같은 공통 로직(playFrameEffect)과 같은
-// 크기(그 포켓몬의 getEffectSize)를 씀
+// 크기(그 포켓몬 layout의 effectSize)를 씀
 function playBattleEffect(side, effect, onDone) {
     stopBattleEffect();
-    let boxEl, size, bodyHeight;
-    if (side === 'player') {
-        boxEl = battleBackSpriteBoxEl;
-        size = currentBackEffectSize;
-        bodyHeight = currentBackEffectBodyHeight;
-    } else {
-        boxEl = monster;
-        const m = getFrontSpriteMetrics(currentMonsterId, currentIsShiny) || {};
-        const w = (m.effectW || m.w) || currentMonsterFrameSize;
-        const h = (m.effectH || m.h) || currentMonsterFrameSize;
-        const pixelScale = currentMonsterFrameSize > 0 ? (currentMonsterDisplaySize / currentMonsterFrameSize) : 1;
-        size = getEffectSize(w, h, pixelScale);
-        bodyHeight = h * pixelScale;
-    }
-    const effectEl = side === 'player' ? battleMoveEffectEl : battleFoeMoveEffectEl;
-    battleEffectTimerId = playFrameEffect(effectEl, boxEl, size, bodyHeight, effect, () => {
+    const { boxEl, layout } = side === 'player' ? mySprite : foeSprite;
+    battleEffectTimerId = playFrameEffect(battleMoveEffectEl, boxEl, layout.effectSize, layout.effectH, effect, () => {
         battleEffectTimerId = null;
         onDone();
     });
 }
 
-// ===================== 대화창(액션박스 ⇄ 메시지) =====================
+// ===================== 액션박스(기본 메뉴·기술·교체·메시지 중 하나만 보임) =====================
+const BATTLE_PANELS = [battleMainMenuEl, battleMoveMenuEl, battleSwitchInlineMenuEl, battleMessageBoxEl];
+
+// 액션박스에 panel 하나만 보이게 함(생략하면 빈 창). 메시지창이 닫힐 때는 글자도 비움
+function showBattlePanel(panel = null) {
+    BATTLE_PANELS.forEach(el => el.classList.toggle('hidden', el !== panel));
+    if (panel !== battleMessageBoxEl) battleMessageBoxEl.textContent = '';
+}
 
 // 메시지 하나를 액션박스 대화창 영역에 타이핑으로 표시하고, 다 표시된 뒤 잠깐 대기했다가 onDone.
 // hold: 다 표시된 뒤 대기시간(ms) — 생략하면 BATTLE_MESSAGE_HOLD
 function showBattleMessage(text, onDone, hold = BATTLE_MESSAGE_HOLD) {
-    battleMainMenuEl.classList.add('hidden');
-    battleMoveMenuEl.classList.add('hidden');
-    battleSwitchInlineMenuEl.classList.add('hidden');
-    battleMessageBoxEl.classList.remove('hidden');
+    showBattlePanel(battleMessageBoxEl);
     const done = battleCallback(onDone);
     typeMessage(battleMessageBoxEl, text, BATTLE_MESSAGE_CHAR_DELAY, () => {
         setTimeout(done, hold);
@@ -829,29 +601,9 @@ function updateBattleSwitchBtnState() {
 }
 
 function showBattleMainMenuUI() {
-    battleMoveMenuEl.classList.add('hidden');
-    battleSwitchInlineMenuEl.classList.add('hidden');
-    battleMessageBoxEl.classList.add('hidden');
-    battleMessageBoxEl.textContent = '';
-    battleMainMenuEl.classList.remove('hidden');
+    showBattlePanel(battleMainMenuEl);
     updateBattleSwitchBtnState();
 }
-
-// 뒤로가기(‹) 버튼 — left_arrow.png(세로 8프레임)를 0.5배로 계속 반복 재생
-const BACK_ARROW_FRAME_COUNT = 8;
-const BACK_ARROW_FRAME_HEIGHT = 14; // px — 원본 28px의 절반(표시 배율 0.5배와 동일)
-const BACK_ARROW_FRAME_INTERVAL_MS = 120;
-(function playBackArrowAnimation() {
-    const buttons = [battleMoveBackBtn, battleSwitchInlineBackBtn];
-    let frameIndex = 0;
-    setInterval(() => {
-        frameIndex = (frameIndex + 1) % BACK_ARROW_FRAME_COUNT;
-        const y = -(frameIndex * BACK_ARROW_FRAME_HEIGHT);
-        buttons.forEach(btn => {
-            btn.style.backgroundPosition = `0 ${y}px`;
-        });
-    }, BACK_ARROW_FRAME_INTERVAL_MS);
-})();
 
 // ===================== 공격하기 메뉴 (공격/랭크업/회복 고정 3개) =====================
 const BATTLE_ACTIONS = [
@@ -888,14 +640,14 @@ function renderBattleMoveMenu() {
 battleAttackBtn.addEventListener('click', () => {
     if (battleTurnBusy) return;
     renderBattleMoveMenu();
-    battleMainMenuEl.classList.add('hidden');
-    battleMoveMenuEl.classList.remove('hidden');
+    showBattlePanel(battleMoveMenuEl);
 });
 
-battleMoveBackBtn.addEventListener('click', () => {
+// 뒤로가기 화살표 — 기술·교체 메뉴 공용
+[battleMoveBackBtn, battleSwitchInlineBackBtn].forEach(btn => btn.addEventListener('click', () => {
     if (battleTurnBusy) return;
     showBattleMainMenuUI();
-});
+}));
 
 // ===================== 턴 진행 =====================
 
@@ -977,19 +729,13 @@ function switchAiToIndex(targetIndex, onDone, fromHidden = false) {
 
         const fadeOutPromise = fromHidden
             ? Promise.resolve()
-            : new Promise(resolve => setTimeout(resolve, MONSTER_SHRINK_DURATION));
+            : wait(MONSTER_SHRINK_DURATION);
 
         Promise.all([fadeOutPromise, preloadPromise]).then(battleCallback(() => {
-            stopShinyAnimation();
-            shinyEffect.classList.add('hidden');
-            const spriteEl = monster.querySelector('#monster-sprite');
-            if (spriteEl) spriteEl.style.transition = '';
+            foeSprite.spriteEl.style.transition = '';
             monster.style.clipPath = '';
 
-            displayMonsterSprite(monster, monsterObj.src, monsterObj.id, () => {
-                alignWildMonsterTopToHpBar(monsterObj);
-                if (monsterObj.isShiny) playShinyEffect();
-            });
+            foeSprite.show(monsterObj.id, monsterObj.isShiny, FIELD_SPOT.foe);
             updateMonsterInfo(monsterObj);
             fitBattleName(monsterNameEl, monsterInfoText, FOE_NAME_ROW_RIGHT);
             // 체력바는 opacity를 올리기 전에 세팅해야 늦게 채워지지 않음
@@ -1028,10 +774,7 @@ function openForcedSwitch(onDone, durationMs = BATTLE_FORCED_SWITCH_TIMEOUT_MS) 
     battleSwitchForced = true;
     pendingForcedSwitchCallback = onDone;
     renderBattleSwitchInlineMenu();
-    battleMessageBoxEl.classList.add('hidden');
-    battleMessageBoxEl.textContent = '';
-    battleMainMenuEl.classList.add('hidden');
-    battleSwitchInlineMenuEl.classList.remove('hidden');
+    showBattlePanel(battleSwitchInlineMenuEl);
     // 고르는 쪽의 개인 제한시간(혼자하기·함께하기 같은 규칙) — 못 고르면(교체는 "안 함"이 없는 선택이라) 기권
     startBattleTimer(battleTurnTimerEl, durationMs, battleTimeoutForfeit);
 }
@@ -1051,8 +794,7 @@ function endBattleWithResult(didWin) {
     mpClearPendingSubmission();
     const resultText = battleResultText(didWin);
     showBattleMessage(resultText, () => {
-        battleMessageBoxEl.classList.add('hidden');
-        battleMessageBoxEl.textContent = '';
+        showBattlePanel();
         battleResultOverlayEl.classList.remove('hidden');
     }, BATTLE_SCREEN_TRANSITION_HOLD);
 }
@@ -1062,9 +804,8 @@ function endBattleWithResult(didWin) {
 // 이미 페이드아웃 시작)라 페이드아웃 없이 바로 등장 준비
 function applyPlayerSwitch(targetIndex, onDone, fromHidden = false) {
     const entry = battleParty[targetIndex];
-    // displayBackSprite()가 쓰는 1차 후보 경로를 미리 로드(폴백은 displayBackSprite()가 알아서 재시도)
-    const backOff = backSpriteInfo(entry.id, entry.isShiny);
-    const preloadPromise = backOff ? loadImage(backOff.src) : Promise.resolve();
+    // 미리 로드(그림이 없을 때 기본 폼으로 바꾸는 것은 mySprite.show()가 알아서 함)
+    const preloadPromise = loadImage(spriteInfo('back', entry.id, entry.isShiny).src);
 
     if (fromHidden) {
         hideInstantly([battleBackSpriteBoxEl, battleBackInfoEl, battleBackInfoTextEl]);
@@ -1076,7 +817,7 @@ function applyPlayerSwitch(targetIndex, onDone, fromHidden = false) {
 
     const fadeOutPromise = fromHidden
         ? Promise.resolve()
-        : new Promise(resolve => setTimeout(resolve, MONSTER_SHRINK_DURATION));
+        : wait(MONSTER_SHRINK_DURATION);
 
     Promise.all([fadeOutPromise, preloadPromise]).then(battleCallback(() => {
         activePartyIndex = targetIndex;
@@ -1090,10 +831,10 @@ function applyPlayerSwitch(targetIndex, onDone, fromHidden = false) {
         battleBackSpriteEl.style.transition = '';
         battleBackSpriteBoxEl.style.clipPath = '';
 
-        displayBackSprite(battleBackSpriteBoxEl, battleBackSpriteEl, selectedBattleId, selectedBattleIsShiny);
+        mySprite.show(selectedBattleId, selectedBattleIsShiny, FIELD_SPOT.player);
         const backInfo = POKEMON_DATA[selectedBattleId] || { name: '???' };
         battleBackNameEl.textContent = backInfo.name;
-        renderShortTypeIcons(battleBackTypesEl, backInfo.types);
+        renderTypeIcons(battleBackTypesEl, backInfo.types, 'type-icon-short');
         fitBattleName(battleBackNameEl, battleBackInfoTextEl, ME_NAME_ROW_RIGHT);
         playerHpBar.reset(battleParty[activePartyIndex].hp);
 
@@ -1317,8 +1058,7 @@ function startPlayerTurn(playerAction) {
     // (다음 메뉴가 뜰 때 finishTurn이 새로 시작)
     if (!isPvpBattle()) clearBattleTimer();
     battleTurnBusy = true;
-    battleMoveMenuEl.classList.add('hidden');
-    battleSwitchInlineMenuEl.classList.add('hidden');
+    showBattlePanel();
 
     // 상대가 사람이면 AI 대신 상대의 선택을 네트워크로 기다림(mpSubmitTurnAction)
     if (isPvpBattle()) { mpAwaitingOpponentAction = true; mpSubmitTurnAction(playerAction); return; }
@@ -1349,10 +1089,7 @@ function handlePlayerMoveChosen(actionType) {
 // 액션박스를 타이핑 없는 고정 문구(불러오는 중 — 혼자하기·함께하기 공통, 통신 대기 중 — 함께하기)로 바꿈 — 다음 멘트가 덮어씀
 function showBattleWaiting(text) {
     cancelTypeMessage(battleMessageBoxEl);
-    battleMainMenuEl.classList.add('hidden');
-    battleMoveMenuEl.classList.add('hidden');
-    battleSwitchInlineMenuEl.classList.add('hidden');
-    battleMessageBoxEl.classList.remove('hidden');
+    showBattlePanel(battleMessageBoxEl);
     battleMessageBoxEl.textContent = text;
 }
 
@@ -1514,43 +1251,22 @@ function mpWaitForcedSwitch(onDone) {
     }));
 }
 
-// 배틀 시작 전 프리로드(혼자하기·함께하기 공통) — 내 3마리 뒷모습(폼 전용이 없으면 종 기준형), 내/상대 6마리
-// 앞모습(상대 등장·상태 확인 창), 상태 확인 창의 물음표 이미지. 그림별 제한은 두지 않고 전체 불러오기 제한시간
-// (BATTLE_LOADED_TIMEOUT_MS, 넘으면 승패 없는 끊김 종료)이 기준 — 느린 그림은 도착할 때까지 기다리고,
-// 파일이 없거나 오류로 받지 못한 그림(false)만 기다리지 않고 넘어감. 아래 값은 전체 제한보다 살짝 길게 잡은 안전값
+// 배틀 시작 전 프리로드(혼자하기·함께하기 공통) — 화면 공용 그림(COMMON_IMAGES, 보통 이미 받아져 있음), 내 3마리 뒷모습
+// (폼 전용이 없으면 종 기준형), 내/상대 6마리 앞모습(상대 등장·상태 확인 창). 배경은 prepareBattleScreen()이 받음.
+// 그림별 제한은 두지 않고 전체 불러오기 제한시간(BATTLE_LOADED_TIMEOUT_MS, 넘으면 승패 없는 끊김 종료)이 기준 —
+// 느린 그림은 도착할 때까지 기다리고, 파일이 없거나 오류로 받지 못한 그림(false)만 기다리지 않고 넘어감. 아래 값은 전체 제한보다 살짝 길게 잡은 안전값
 const BATTLE_PRELOAD_TIMEOUT_MS = BATTLE_LOADED_TIMEOUT_MS + 5000;
 const battleLoadImage = (src) => loadImage(src, BATTLE_PRELOAD_TIMEOUT_MS);
-// 포켓몬 그림 말고도 대결 화면에서 쓰는 그림(CSS 배경·이펙트) — 처음 화면에 필요해지는 순간 받으면 첫 대결에서
-// 상성 아이콘·HP 바·이펙트가 늦게 뜰 수 있어서 불러오기 단계에서 같이 받음(합쳐서 약 60KB)
-const BATTLE_PRELOAD_UI_SRCS = [
-    'images/pokemon/layout/judgment.png',         // 상성 아이콘(기술 버튼·상태 확인 창)
-    'images/pokemon/layout/types_short.png',      // 이름표·교체 메뉴 타입 아이콘
-    'images/pokemon/layout/types.png',            // 상태 확인 창 타입 뱃지
-    'images/pokemon/layout/databox_thin_foe.png', // 상대 데이터 박스(이름·타입·HP 바)
-    'images/pokemon/layout/databox_thin.png',     // 내 데이터 박스
-    'images/pokemon/layout/overlay_hp_back.png',  // 상태 확인 창 HP 바
-    'images/pokemon/layout/overlay_hp.png',       // HP 채움(색 띠)
-    'images/pokemon/layout/action_box.png',       // 액션박스 테두리
-    'images/pokemon/layout/left_arrow.png',       // 기술·교체 메뉴 뒤로가기
-    'images/pokemon/layout/icon_signal.png',      // 신호 아이콘
-    'images/pokemon/layout/icon_nosignal.png',
-    BATTLE_EFFECTS.SWORDS_DANCE.src,              // 랭크업·회복 이펙트
-    BATTLE_EFFECTS.RECOVER.src
-];
 function preloadBattleAssets() {
-    const jobs = [battleLoadImage(STATUS_UNKNOWN_SPRITE_SRC)];
-    BATTLE_PRELOAD_UI_SRCS.forEach(src => jobs.push(battleLoadImage(src)));
+    const jobs = COMMON_IMAGES.map(battleLoadImage);
     // 이로치 반짝임(shiny.png)은 약 900KB라 양쪽 파티에 이로치가 있을 때만
     if (battleParty.concat(aiParty).some(entry => entry && entry.isShiny)) jobs.push(battleLoadImage(SHINY_EFFECT_SRC));
     battleParty.forEach(entry => {
-        const info = backSpriteInfo(entry.id, entry.isShiny);
-        if (info) {
-            jobs.push(battleLoadImage(info.src).then(ok => {
-                // 대체 그림은 파일이 없을 때(false)만 — 느려서 시간 초과(null)면 같은 그림을 계속 받는 중이므로 기다리지 않음
-                const fallback = ok === false && baseBackSpriteInfo(entry.id, entry.isShiny);
-                return fallback ? battleLoadImage(fallback.src) : ok;
-            }));
-        }
+        jobs.push(battleLoadImage(spriteInfo('back', entry.id, entry.isShiny).src).then(ok => {
+            // 대체 그림은 파일이 없을 때(false)만 — 느려서 시간 초과(null)면 같은 그림을 계속 받는 중이므로 기다리지 않음
+            const fallback = ok === false && fallbackSpriteInfo('back', entry.id, entry.isShiny);
+            return fallback ? battleLoadImage(fallback.src) : ok;
+        }));
     });
     battleParty.concat(aiParty).forEach(entry => jobs.push(battleLoadImage(frontSpriteSrc(entry.id, entry.isShiny))));
     return Promise.all(jobs);
@@ -1576,8 +1292,7 @@ function showBattleTerminal(info) {
     battleSwitchForced = false;
     pendingForcedSwitchCallback = null;
     const showResult = () => {
-        battleMessageBoxEl.classList.add('hidden');
-        battleMessageBoxEl.textContent = '';
+        showBattlePanel();
         battleResultOverlayEl.classList.remove('hidden');
     };
     if (info.reason === 'forfeit') {
@@ -1878,10 +1593,7 @@ function renderBattleActivesInstant() {
     const foe = aiParty[activeAiIndex];
     foe.known = true;
     const monsterObj = partyEntryToMonsterObj(foe);
-    stopShinyAnimation();
-    shinyEffect.classList.add('hidden');
-    const spriteEl = monster.querySelector('#monster-sprite');
-    if (spriteEl) spriteEl.style.transition = '';
+    foeSprite.spriteEl.style.transition = '';
     monster.style.clipPath = '';
     monster.classList.remove('hidden');
     monsterInfo.classList.remove('hidden');
@@ -1890,10 +1602,7 @@ function renderBattleActivesInstant() {
     monsterInfo.style.opacity = '';
     monsterInfoText.style.opacity = '';
     if (foe.fainted) hideInstantly([monsterInfo, monsterInfoText]); // 기절해 있는 쪽은 데이터 박스도 숨김(정상 진행과 같은 상태)
-    displayMonsterSprite(monster, monsterObj.src, monsterObj.id, battleCallback(() => {
-        alignWildMonsterTopToHpBar(monsterObj);
-        if (monsterObj.isShiny && !foe.fainted) playShinyEffect();
-    }));
+    foeSprite.show(monsterObj.id, monsterObj.isShiny, FIELD_SPOT.foe, monsterObj.isShiny && !foe.fainted);
     updateMonsterInfo(monsterObj);
     fitBattleName(monsterNameEl, monsterInfoText, FOE_NAME_ROW_RIGHT);
     aiHpBar.reset(foe.hp);
@@ -1903,10 +1612,10 @@ function renderBattleActivesInstant() {
     selectedBattleIsShiny = me.isShiny;
     battleBackSpriteEl.style.transition = '';
     battleBackSpriteBoxEl.style.clipPath = '';
-    displayBackSprite(battleBackSpriteBoxEl, battleBackSpriteEl, me.id, me.isShiny);
+    mySprite.show(me.id, me.isShiny, FIELD_SPOT.player, me.isShiny && !me.fainted);
     const info = POKEMON_DATA[me.id] || { name: '???' };
     battleBackNameEl.textContent = info.name;
-    renderShortTypeIcons(battleBackTypesEl, info.types);
+    renderTypeIcons(battleBackTypesEl, info.types, 'type-icon-short');
     fitBattleName(battleBackNameEl, battleBackInfoTextEl, ME_NAME_ROW_RIGHT);
     playerHpBar.reset(me.hp);
     battleBackSpriteBoxEl.style.opacity = me.fainted ? '0' : '';
@@ -1937,7 +1646,7 @@ mpOnSuperseded = () => {
 // 자진 교체·강제 교체 모두 액션박스 안 이름 버튼 목록 하나를 씀 — 누르면 바로 교체 선택.
 // 나가있거나 기절한 포켓몬은 목록에서 뺌
 function renderBattleSwitchInlineMenu() {
-    // 강제 교체(기절) 중엔 취소 불가라 뒤로가기(‹)를 숨김
+    // 강제 교체(기절) 중엔 취소 불가라 뒤로가기를 숨김
     battleSwitchInlineBackBtn.classList.toggle('hidden', battleSwitchForced);
 
     battleSwitchInlineListEl.innerHTML = '';
@@ -1952,7 +1661,7 @@ function renderBattleSwitchInlineMenu() {
     candidates.forEach(({ idx, entry }) => {
         const info = POKEMON_DATA[entry.id] || { name: '???', types: [] };
         const btn = document.createElement('button');
-        btn.className = 'menu-item battle-move-btn battle-switch-inline-btn';
+        btn.className = 'menu-item battle-switch-inline-btn';
 
         const nameSpan = document.createElement('span');
         nameSpan.className = 'battle-switch-inline-name';
@@ -1960,19 +1669,13 @@ function renderBattleSwitchInlineMenu() {
         nameSpan.textContent = info.name;
         btn.appendChild(nameSpan);
 
-        (info.types || []).forEach(t => {
-            const icon = document.createElement('span');
-            icon.className = 'battle-switch-inline-type-icon';
-            const iconIdx = TYPE_ICON_INDEX[t] || 0;
-            icon.style.backgroundPosition = `0 -${iconIdx * 16}px`;
-            btn.appendChild(icon);
-        });
+        appendTypeIcons(btn, info.types, 'type-icon-short');
 
         btn.addEventListener('click', () => {
             // 강제 교체는 턴 진행 중이라 즉시 적용 후 이어지던 턴을 계속함, 자진 교체는 이번 턴 행동으로 넘김
             if (battleSwitchForced) {
                 battleSwitchForced = false;
-                battleSwitchInlineMenuEl.classList.add('hidden');
+                showBattlePanel();
                 clearBattleTimer();
                 if (isPvpBattle()) {
                     mpSend('forcedSwitch', { idx });
@@ -2000,17 +1703,11 @@ function renderBattleSwitchInlineMenu() {
 battleSwitchBtn.addEventListener('click', () => {
     if (battleTurnBusy) return;
     renderBattleSwitchInlineMenu();
-    battleMainMenuEl.classList.add('hidden');
-    battleSwitchInlineMenuEl.classList.remove('hidden');
-});
-
-battleSwitchInlineBackBtn.addEventListener('click', () => {
-    if (battleTurnBusy) return;
-    showBattleMainMenuUI();
+    showBattlePanel(battleSwitchInlineMenuEl);
 });
 
 // ===================== 포켓몬 배틀 선택 (포켓몬 도감을 "선택 모드"로 재사용) =====================
-// 도감(#dex-modal)을 dexPickerMode로 열고 슬롯 바와 "슬롯에 추가"만 덧붙임
+// 도감(#dex-modal)을 dexPickerMode로 열고 오른쪽에 슬롯·버튼만 덧붙임
 let selectedBattleId = null;
 let selectedBattleIsShiny = false;
 
@@ -2049,7 +1746,7 @@ dexBattleSlotRowEl.addEventListener('click', (e) => {
     renderBattleSlots();
 });
 
-// 선택 슬롯 3칸의 앞모습 애니메이션 컨트롤러 — 슬롯마다 토큰을 둬서 늦게 온 이미지가 엉뚱한 슬롯을 덮지 않게 함
+// 슬롯(선택창·상태 확인 창)의 앞모습 애니메이션 컨트롤러 — 슬롯마다 토큰을 둬서 늦게 온 이미지가 엉뚱한 슬롯을 덮지 않게 함
 function createSlotSpriteController(slotEls) {
     const animTimerIds = slotEls.map(() => null);
     const tokens = slotEls.map(() => 0);
@@ -2090,7 +1787,6 @@ function createSlotSpriteController(slotEls) {
 
         const src = frontSpriteSrc(id, isShiny);
 
-        spriteEl.style.backgroundRepeat = 'no-repeat';
         spriteEl.style.backgroundPosition = '0 0';
         spriteEl.style.backgroundImage = `url("${src}")`;
 
@@ -2099,9 +1795,10 @@ function createSlotSpriteController(slotEls) {
             if (token !== tokens[idx]) return;
 
             const boxWidth = spriteBox.clientWidth || 60;
-            const layout = computeFrontSpriteLayout(id, isShiny, probe.naturalWidth, probe.naturalHeight, boxWidth);
-            applyFrontSpriteLayout(spriteEl, layout);
-            animTimerIds[idx] = startFilmstrip(spriteEl, layout.displaySize, layout.frameCount);
+            const layout = computeSpriteLayout(spriteInfo('front', id, isShiny), probe.naturalWidth, probe.naturalHeight, boxWidth,
+                { maxHeight: slotEl.clientHeight });
+            applySpriteLayout(spriteEl, layout);
+            animTimerIds[idx] = startFilmstrip(spriteEl, layout.displayW, layout.frameCount);
         };
         probe.src = src;
     }
@@ -2111,7 +1808,7 @@ function createSlotSpriteController(slotEls) {
 
 const battleSlotController = createSlotSpriteController(battleSlotEls);
 
-// battleParty 상태를 슬롯·결정하기 버튼·폼 그리드 체크 배지에 반영 — party를 바꾸는 곳은 마지막에 이것만 부름
+// battleParty 상태를 슬롯·선택 완료 버튼·폼 그리드 체크 배지에 반영 — party를 바꾸는 곳은 마지막에 이것만 부름
 function renderBattleSlots() {
     battleSlotEls.forEach((slotEl, idx) => {
         const entry = battleParty[idx];
@@ -2122,10 +1819,12 @@ function renderBattleSlots() {
         slotEl.classList.remove('empty');
         const info = POKEMON_DATA[entry.id] || { name: '???' };
         // 이로치여도 포획 게임 화면(monsterNameEl)과 똑같이 이름만 표시 — "✨" 표시 안 함
-        slotEl.querySelector('.battle-slot-name').textContent = info.name;
-        // 이름 아래 타입 뱃지 — 상태 확인 화면(renderBattleStatusSlots)과 완전히 같은 디자인
-        // (.battle-status-types, TYPE_BADGE_SMALL_HEIGHT)을 그대로 재사용
-        renderTypeBadges(slotEl.querySelector('.battle-status-types'), info.types, TYPE_BADGE_SMALL_HEIGHT);
+        // 메가는 이름에 띄어쓰기가 없어, 칸보다 길면 "메가" 뒤에서 줄이 바뀌게 함
+        const [, prefix, rest] = info.name.match(/^(메가)?(.*)$/);
+        slotEl.querySelector('.battle-slot-name').replaceChildren(
+            ...(prefix && info.category === 'mega' ? [prefix, document.createElement('wbr'), rest] : [info.name]));
+        // 이름 아래 타입 뱃지 — 상태 확인 창과 같은 뱃지이고 크기만 CSS에서 키움
+        renderTypeIcons(slotEl.querySelector('.battle-status-types'), info.types, 'type-badge');
         setBattleSlotFormIcon(slotEl, info.category);
         battleSlotController.render(idx, entry.id, entry.isShiny);
     });
@@ -2149,17 +1848,13 @@ function markDexFormGridPartyCells() {
     });
 }
 
-// 배틀 슬롯 바(#dex-battle-slot-row)+결정하기 버튼은 선택 모드(dexPickerMode)이고, 목록·정보
-// 화면일 때만 보임 — 설정/도감 초기화/치트 코드 페이지에서는 숨겨서 그 화면들과 안 겹치게 함
+// 배틀 슬롯(#dex-battle-slot-row)과 버튼 줄은 선택 모드(dexPickerMode)일 때만 보임
 function updateDexPickerBarVisibility() {
-    const show = dexPickerMode
-        && dexSettingsEl.classList.contains('hidden')
-        && dexResetPageEl.classList.contains('hidden')
-        && dexCheatPageEl.classList.contains('hidden');
-    dexBattleSlotRowEl.classList.toggle('hidden', !show);
-    dexBattleActionRowEl.classList.toggle('hidden', !show);
+    dexBattleSlotRowEl.classList.toggle('hidden', !dexPickerMode);
+    dexBattleActionRowEl.classList.toggle('hidden', !dexPickerMode);
 
-    // 선택 모드에서는 "잡음" 줄과 ⚙ 설정 버튼을 숨김 — 선택 도중 포획 상태가 바뀌면 슬롯과 어긋남
+    // 선택 모드에서는 "잡음" 줄과 ⚙ 설정 버튼을 숨김 — 선택 도중 포획 상태가 바뀌면 슬롯과 어긋남.
+    // ⚙가 없으니 설정·초기화·치트 화면은 선택 모드에서 열리지 않음
     dexBoxEl.classList.toggle('picker-mode', dexPickerMode);
     if (dexPickerMode) {
         dexCountBarEl.classList.add('hidden');
@@ -2216,7 +1911,7 @@ function mpLockParty() {
 }
 
 // 배틀 화면을 여는 공통 부분(선택창 닫기, 상대/내 쪽 hp바·이름표 배치, 메뉴 숨김) — 새 배틀 시작
-// (beginBattle)과 재접속 복원(mpRestoreBattle)이 함께 씀
+// (beginBattle)과 재접속 복원(mpRestoreBattle)이 함께 씀. 돌려주는 Promise는 배경이 준비되면 끝남
 function prepareBattleScreen() {
     // 선택 모드 종료 — 슬롯 애니메이션만 정리하고 도감을 닫음(battleParty는 배틀이 끝날 때까지 유지)
     dexPickerMode = false;
@@ -2224,14 +1919,18 @@ function prepareBattleScreen() {
     dexModal.classList.add('hidden');
 
     battlePreviewActive = true;
+    let roll; // 없으면 무작위
+    if (isPvpBattle()) {
+        // 함께하기는 두 화면의 배경·장식이 같게 나옴(재접속해 복원할 때도 같은 배경)
+        const rolls = window.mpSeededUniforms(`arena|${window.mpMatchSeed()}`);
+        roll = () => rolls.shift();
+    }
+    const arenaReady = setArena(undefined, roll, ARENA_BATTLE_TIMEOUT_MS);
     startScreen.classList.add('hidden');
 
     // 메인 메뉴는 상대·내 포켓몬 등장 연출이 모두 끝난 뒤에 뜸
     battleResultOverlayEl.classList.add('hidden');
-    battleMoveMenuEl.classList.add('hidden');
-    battleSwitchInlineMenuEl.classList.add('hidden');
-    battleMainMenuEl.classList.add('hidden');
-    battleMessageBoxEl.classList.add('hidden');
+    showBattlePanel();
     updateBattleSwitchBtnState();
 
     // 내 포켓몬 뒷모습은 아직 보여주지 않음(등장 연출은 아래 applyPlayerSwitch(0, ...)가 함) —
@@ -2240,17 +1939,9 @@ function prepareBattleScreen() {
     battleBackInfoEl.style.opacity = '0';
     battleBackInfoTextEl.style.opacity = '0';
 
-    // 상대(AI) 포켓몬은 화면 오른쪽으로 고정 이동(원본 게임처럼 고정 앵커, 계산 없음).
-    // 포획 게임 쪽 기본(중앙) 위치는 이 클래스가 안 붙으므로 그대로 유지됨
-    monster.classList.add('battle-side-right');
-
-    // 상대 데이터 박스·이름표 위치는 CSS(#monster-info.battle-hp-style, #monster-info-text.battle-info-style)가 정함
-
-    // 데이터 박스 이미지·크기·높이는 포획 게임과 같고 배틀에서는 가로 위치만 오른쪽으로 바꿈(박스 left 60px, 이름 줄 left 92px)
-    monsterInfo.classList.add('battle-hp-style');
-    monsterInfoText.classList.add('battle-info-style');
-
     battlePreviewScreen.classList.remove('hidden');
+    battleBackSpriteBoxEl.classList.remove('hidden');
+    return arenaReady;
 }
 
 // 3v3 배틀 시작 — 내 파티/상대 파티 둘 다 hp를 채우고 기절 상태를 초기화함. opponentParty는 AI
@@ -2288,7 +1979,7 @@ function beginBattle(opponentParty) {
     selectedBattleId = battleParty[0].id;
     selectedBattleIsShiny = battleParty[0].isShiny;
 
-    prepareBattleScreen();
+    const arenaReady = prepareBattleScreen();
 
     // 등장 연출 전에 이번 배틀 그림을 전부 받아 둠(제한시간은 혼자하기·함께하기 공통) —
     // 함께하기는 양쪽 다 받을 때까지 기다림
@@ -2305,7 +1996,7 @@ function beginBattle(opponentParty) {
         if (mpMyLoadSent) { window.mpPeerSlackThenJudge(); return; }
         window.mpForceDisconnect();
     });
-    preloadBattleAssets().then(battleCallback(() => {
+    Promise.all([arenaReady, preloadBattleAssets()]).then(battleCallback(() => {
         if (!isPvpBattle()) { clearBattleTimer(); playBattleIntro(); return; }
         mpMyLoadSent = true;
         mpSend('loaded');
@@ -2327,9 +2018,7 @@ function playBattleIntro() {
         showBattleMessage(`가랏! ${playerInfo.name}!`, () => {
             applyPlayerSwitch(0, () => {
                 if (reachSafePoint()) return;
-                battleMessageBoxEl.classList.add('hidden');
-                battleMessageBoxEl.textContent = '';
-                battleMainMenuEl.classList.remove('hidden');
+                showBattleMainMenuUI();
                 startMyActionDeadline();
             }, true); // 첫 등장이라 내 쪽은 아직 보이지 않음
         });
@@ -2394,7 +2083,7 @@ function renderBattleStatusSlots(slotEls, controller, party) {
         slotEl.classList.toggle('fainted', !!entry.fainted);
         applyHpFill(hpEl.querySelector('.battle-status-hp-fill'), entry.fainted ? 0 : Math.max(0, Math.min(1, entry.hp / BATTLE_MON_MAX_HP)));
         hpEl.classList.add('shown');
-        renderTypeBadges(typesEl, (POKEMON_DATA[entry.id] || {}).types, TYPE_BADGE_SMALL_HEIGHT);
+        renderTypeIcons(typesEl, (POKEMON_DATA[entry.id] || {}).types, 'type-badge');
         // 정체가 드러난 포켓몬만 폼 아이콘 표시(아직 모르는 상대는 위에서 clear()로 숨겨짐)
         setBattleSlotFormIcon(slotEl, (POKEMON_DATA[entry.id] || {}).category);
         controller.render(idx, entry.id, entry.isShiny);
@@ -2462,8 +2151,7 @@ battleStatusCloseBtn.addEventListener('click', closeBattleStatus);
 
 function resetBattlePreview() {
     closeBattleStatus();
-    // 가장 먼저 꺼서, 이 시점 이후 뒤늦게 실행되는 비동기 콜백(autoSwitchAiNext,
-    // alignWildMonsterTopToHpBar 등)이 전부 스스로 멈추게 함
+    // 가장 먼저 꺼서, 이 시점 이후 뒤늦게 실행되는 비동기 콜백(autoSwitchAiNext 등)이 전부 스스로 멈추게 함
     battlePreviewActive = false;
     battleSessionId++;
     cancelTypeMessage(battleMessageBoxEl);
@@ -2495,13 +2183,7 @@ function resetBattlePreview() {
     aiHealUses = 0;
 
     cancelAttackAnimations();
-    stopBackSpriteAnimation();
-    stopBackShinyAnimation();
-    battleBackShinyEffectEl.classList.add('hidden');
-    battleBackShinyEffectEl.style.top = '';
-    battleBackShinyEffectEl.style.left = '';
-    // displayBackSprite()가 실측 높이 기준으로 계산한 위치를 원래(CSS 기본값)로 복원
-    battleBackSpriteBoxEl.style.top = '';
+    mySprite.stop();
     // playPlayerFaintAnimation()/applyPlayerSwitch()가 남겼을 수 있는 opacity/transition/
     // 땅 라인(clip-path) 정리 — 페이드 도중 배틀을 닫아도 다음 배틀 시작 때 깨끗한 상태이도록
     battleBackSpriteEl.style.opacity = '';
@@ -2515,22 +2197,14 @@ function resetBattlePreview() {
     battleBackHpFillEl.style.width = '';
     battleBackHpFillEl.style.backgroundPosition = '';
 
-    // initGame()으로 보여준 상대(AI) 포켓몬(#monster 등)은 캐치 게임 전용 요소를 그대로 재사용한
+    // 상대(AI) 포켓몬(#monster 등)은 포획 게임의 요소를 그대로 재사용한
     // 것이므로, 시작화면으로 돌아갈 때 반드시 다시 hidden 처리해야 뒤에서 비쳐 보이지 않음
-    stopSpriteAnimation();
-    stopShinyAnimation();
+    foeSprite.stop();
     monster.classList.add('hidden');
     // 기절 연출 도중 닫혔을 수 있으니 남은 transition과 땅 라인(clip-path)을 정리
-    const monsterSpriteEl = monster.querySelector('#monster-sprite');
-    if (monsterSpriteEl) monsterSpriteEl.style.transition = '';
+    foeSprite.spriteEl.style.transition = '';
     monster.style.clipPath = '';
-    // alignWildMonsterTopToHpBar()가 인라인으로 덮어쓴 위치를 원래(CSS 기본값)로 복원
-    monster.style.top = '';
     monsterInfo.classList.add('hidden');
-    // 배틀 전용 가로 위치(박스 오른쪽, 이름 줄 x92)를 포획 게임 기본(가운데)으로 복원 —
-    // 그대로 두면 다음에 실제 포획 게임을 시작할 때도 박스가 오른쪽에 남아있게 됨
-    monsterInfo.classList.remove('battle-hp-style');
-    monsterInfoText.classList.remove('battle-info-style');
     monsterNameEl.style.fontSize = '';
     monsterBstEl.style.fontSize = '';
     battleBackNameEl.style.fontSize = '';
@@ -2540,20 +2214,8 @@ function resetBattlePreview() {
     monsterHpFillEl.style.width = '';
     monsterHpFillEl.style.backgroundPosition = '';
     monsterInfoText.classList.add('hidden');
-    shinyEffect.classList.add('hidden');
-    // playShinyEffect()가 매번 #monster의 현재 위치를 읽어 인라인으로 다시 계산하므로 다음 재생 전에
-    // 항상 새로 덮어써지긴 하지만, 낡은 좌표가 남아있지 않도록 명시적으로 초기화
-    shinyEffect.style.top = '';
-    shinyEffect.style.left = '';
-    // 대각선 배치용 좌우 고정 클래스/인라인 위치도 원상복구
-    monster.classList.remove('battle-side-right');
-
     // 액션박스를 기본 메뉴 상태로 복원
-    battleMoveMenuEl.classList.add('hidden');
-    battleSwitchInlineMenuEl.classList.add('hidden');
-    battleMessageBoxEl.classList.add('hidden');
-    battleMessageBoxEl.textContent = '';
-    battleMainMenuEl.classList.remove('hidden');
+    showBattlePanel(battleMainMenuEl);
     battleResultOverlayEl.classList.add('hidden');
 
     // 이번 배틀의 파티 정보도 비움(다음에 "포켓몬 배틀"을 다시 누르면 battleBtn 핸들러가 어차피
@@ -2562,6 +2224,8 @@ function resetBattlePreview() {
     activePartyIndex = 0;
 
     battlePreviewScreen.classList.add('hidden');
+    battleBackSpriteBoxEl.classList.add('hidden');
+    clearArena();
     startScreen.classList.remove('hidden');
 }
 
@@ -2607,17 +2271,8 @@ function mpStartRematchWait(durationMs) {
     }));
 }
 
-// 슬롯 선택 창에서 나중에 쓰는 작은 그림을 창이 열릴 때 미리 받아 둠(끊김 아이콘은 끊긴 순간엔 못 받을 수 있음)
-const PICKER_PRELOAD_SRCS = [
-    'images/pokemon/layout/types.png',
-    'images/pokemon/pokedex/icon_mega.png',
-    'images/pokemon/pokedex/icon_dynamax.png',
-    'images/pokemon/layout/icon_signal.png',
-    'images/pokemon/layout/icon_nosignal.png'
-];
 // 파티 선택 화면 열기 — "포켓몬 배틀" 버튼과 다시하기가 같이 씀
 function openBattlePartyPicker(partyDeadlineMs = BATTLE_PARTY_TIMEOUT_MS) {
-    PICKER_PRELOAD_SRCS.forEach(src => { loadImage(src); });
     dexPickerMode = true;
     battleParty = [];
     mpPartyLocked = false;

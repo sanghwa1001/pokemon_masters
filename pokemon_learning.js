@@ -36,6 +36,15 @@ window.resetLearningDataLocal = function() {
 let currentQuiz = null; // { en, correctKr, options }
 let quizAnswered = true; // 현재 문제가 이미 풀렸는지 여부 (닫기 후 재입장 시 새 문제를 낼지 판단)
 
+// 답을 고른 뒤 잠깐 보여주고 다음 문제로 넘기는 예약 — 그 사이 창을 닫았다 다시 열어 새 문제가 이미 나왔으면
+// pickQuizQuestion()이 취소하므로, 풀고 있는 문제가 저절로 바뀌지 않음
+let quizNextTimerId = null;
+function scheduleNextQuiz(delayMs) {
+    quizNextTimerId = setTimeout(() => {
+        if (!quizModal.classList.contains('hidden')) pickQuizQuestion();
+    }, delayMs);
+}
+
 // 배열을 무작위로 섞은 새 배열 반환 (Fisher–Yates)
 function shuffleArray(arr) {
     const a = arr.slice();
@@ -48,6 +57,7 @@ function shuffleArray(arr) {
 
 // 단어 목록에서 무작위 문제(정답 1개 + 오답 3개) 출제
 function pickQuizQuestion() {
+    clearTimeout(quizNextTimerId);
     const correctIndex = Math.floor(Math.random() * wordList.length);
     const correct = wordList[correctIndex];
 
@@ -121,9 +131,7 @@ function handleQuizAnswer(selectedText, selectedBtn) {
         selectedBtn.classList.add('correct');
         quizOnCorrect();
 
-        setTimeout(() => {
-            if (!quizModal.classList.contains('hidden')) pickQuizQuestion();
-        }, 500);
+        scheduleNextQuiz(500);
     } else {
         quizWrongCount++;
         selectedBtn.classList.add('wrong');
@@ -132,14 +140,10 @@ function handleQuizAnswer(selectedText, selectedBtn) {
         });
         quizOnWrong();
 
-        setTimeout(() => {
-            if (!quizModal.classList.contains('hidden')) pickQuizQuestion();
-        }, 1300);
+        scheduleNextQuiz(1300);
     }
 }
 
 quizCloseBtn.addEventListener('click', () => {
     quizModal.classList.add('hidden');
 });
-
-// 게임(재)시작 공통 로직 — 최초 시작(시작하기)과 다시하기 모두에서 사용

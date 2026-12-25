@@ -10,19 +10,8 @@
     <link rel="preload" href="fonts/emerald.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="style.css">
 
-    <!-- 고정 경로 정적 에셋 프리로드 (몬스터처럼 랜덤 선택되는 파일은 별도 JS 프리로드로 처리) -->
+    <!-- 첫 화면에 바로 보이는 것(글꼴·로고)만 여기서 먼저 받음. 나머지 그림은 전부 script.js의 "프리로드"가 관리 -->
     <link rel="preload" as="image" href="images/pokemon/layout/logo.png">
-    <link rel="preload" as="image" href="images/pokemon/pokeball/1.png">
-    <link rel="preload" as="image" href="images/pokemon/pokeball/throw.gif">
-    <link rel="preload" as="image" href="images/pokemon/pokeball/catch.gif">
-    <link rel="preload" as="image" href="images/pokemon/pokeball/open.gif">
-    <link rel="preload" as="image" href="images/pokemon/layout/shiny.png">
-    <link rel="preload" as="image" href="images/pokemon/layout/action_box.png">
-    <link rel="preload" as="image" href="images/pokemon/layout/overlay_hp_back.png">
-    <link rel="preload" as="image" href="images/pokemon/layout/overlay_hp.png">
-    <link rel="preload" as="image" href="images/pokemon/layout/databox_thin.png">
-    <link rel="preload" as="image" href="images/pokemon/layout/databox_thin_foe.png">
-    <link rel="preload" as="image" href="images/pokemon/layout/types.png">
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
@@ -30,6 +19,25 @@
 
     <div id="game-frame">
     <div id="game-container">
+        <!-- 전장 — 포케로그의 field와 같은 구조. 한 층 안에서 아래로 갈수록 위에 그려지고(배경 → 발판 → 상대 → 나 → 연출 → 볼),
+             데이터 박스·버튼 등 UI는 모두 이 바깥에서 전장 위에 뜸. 안에서는 z-index를 쓰지 않음(탈출하는 #monster만 예외. 층이 갈라져 빛 효과가 배경과 섞이지 않음) -->
+        <div id="field">
+            <!-- 배경·발판은 setArena()(script.js)가 채움 -->
+            <div id="arena"></div>
+            <div id="arena-bases"></div>
+            <div id="monster" class="hidden"><div id="monster-sprite"></div></div>
+            <div id="battle-back-sprite-box" class="hidden"><div id="battle-back-sprite"></div></div>
+            <!-- 연출이 올라가는 자리(양쪽 공용) — 포켓몬 뒤에 깔 연출은 해당 포켓몬 요소 바로 앞에 끼워 넣으면 됨 -->
+            <div id="field-fx">
+                <div id="shiny-effect" class="hidden"></div>
+                <div id="battle-back-shiny-effect" class="hidden"></div>
+                <!-- 랭크업(칼춤)/회복(HP회복) 이펙트 -->
+                <div id="battle-move-effect" class="hidden"></div>
+            </div>
+            <div id="pokeball" class="hidden"></div>
+            <div id="ball-fx"></div>
+        </div>
+
         <!-- 메인 로그인 화면 — 학생·관리자 모두 구글 계정 하나로 로그인하고, 역할은 이메일로 자동
              판단함(auth_manager.js). 로그인 상태를 확인하는 동안엔 버튼 대신 안내 문구만 보임 -->
         <div id="login-screen" class="home-screen">
@@ -50,17 +58,19 @@
         <!-- 관리자 대시보드 화면 -->
         <div id="admin-dashboard-screen" class="home-screen hidden">
             <img class="home-logo" src="images/pokemon/layout/logo.png" width="2880" height="1416" alt="Pokemon Masters">
-            <!-- 관리자도 학생과 똑같이 게임할 수 있는 학생 모드(학생 시작화면으로 이동, 데이터는 관리자 본인 몫) -->
-            <button id="btn-admin-student-mode" class="menu-item">학생 모드</button>
-            <button id="btn-admin-create-student" class="menu-item">학생 등록</button>
-            <button id="btn-admin-manage-students" class="menu-item">학생 관리</button>
-            <button id="btn-admin-upload-data" class="menu-item">학습 데이터 등록</button>
-            <button id="btn-admin-manage-data" class="menu-item">학습 데이터 관리</button>
-            <button id="btn-admin-logout" class="menu-item">로그아웃</button>
+            <div class="admin-menu">
+                <!-- 관리자도 학생과 똑같이 게임할 수 있는 학생 모드(학생 시작화면으로 이동, 데이터는 관리자 본인 몫) -->
+                <button id="btn-admin-student-mode" class="menu-item">학생 모드</button>
+                <button id="btn-admin-create-student" class="menu-item">학생 등록</button>
+                <button id="btn-admin-manage-students" class="menu-item">학생 관리</button>
+                <button id="btn-admin-upload-data" class="menu-item">학습 데이터 등록</button>
+                <button id="btn-admin-manage-data" class="menu-item">학습 데이터 관리</button>
+                <button id="btn-admin-logout" class="menu-item">로그아웃</button>
+            </div>
         </div>
 
         <!-- 학생 관리 창 (관리자용) — 체크박스로 골라 "삭제하기"를 누르면 명단과 학생 데이터가 함께 지워짐 -->
-        <div id="admin-student-manage-modal" class="mp-modal hidden">
+        <div id="admin-student-manage-modal" class="mp-modal is-full hidden">
             <div class="mp-box list-panel">
                 <button id="admin-student-manage-close-btn" class="quiz-close-btn">×</button>
                 <div class="list-panel-header">
@@ -77,18 +87,18 @@
                     <!-- 학생 목록이 동적으로 추가됨 -->
                 </div>
                 <button id="btn-delete-students" class="dex-settings-action-btn dex-danger admin-list-action" disabled>삭제하기</button>
-                <div id="student-delete-feedback" class="admin-delete-feedback"></div>
+                <div id="student-delete-feedback" class="field-feedback"></div>
             </div>
         </div>
 
         <!-- 학생 등록 창 (관리자용) — 한 줄에 "이메일, 이름" 또는 엑셀로 일괄 등록, 틀린 줄은 빨간 글자로 남음 -->
-        <div id="admin-student-create-modal" class="mp-modal hidden">
-            <div class="mp-box">
+        <div id="admin-student-create-modal" class="mp-modal is-full hidden">
+            <div class="mp-box form-panel">
                 <button id="admin-student-create-close-btn" class="quiz-close-btn">×</button>
                 <div class="mp-title">학생 등록</div>
                 <input type="file" id="student-register-file" accept=".xlsx,.xls,.csv" class="hidden">
-                <div class="form-stack">
-                    <textarea id="student-register-input" class="dex-cheat-input form-full form-textarea" rows="6" placeholder="학생 구글 이메일, 이름&#10;예) kim@gmail.com, 김철수" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+                <textarea id="student-register-input" class="dex-cheat-input form-textarea" placeholder="학생 구글 이메일, 이름&#10;예) kim@gmail.com, 김철수" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+                <div class="form-buttons">
                     <button id="btn-register-students" class="dex-settings-action-btn">등록하기</button>
                     <button id="btn-register-students-excel" class="dex-settings-action-btn dex-positive">엑셀로 일괄 등록</button>
                 </div>
@@ -97,13 +107,13 @@
         </div>
 
         <!-- 학습 데이터 등록 창 (관리자용) — 첫 줄은 데이터 이름, 이후 "영어, 뜻" 또는 엑셀(파일 이름이 데이터 이름) -->
-        <div id="admin-data-upload-modal" class="mp-modal hidden">
-            <div class="mp-box">
+        <div id="admin-data-upload-modal" class="mp-modal is-full hidden">
+            <div class="mp-box form-panel">
                 <button id="admin-data-upload-close-btn" class="quiz-close-btn">×</button>
                 <div class="mp-title">학습 데이터 등록</div>
                 <input type="file" id="data-register-file" accept=".xlsx,.xls,.csv" class="hidden">
-                <div class="form-stack">
-                    <textarea id="data-register-input" class="dex-cheat-input form-full form-textarea" rows="6" placeholder="데이터 이름&#10;영어 단어, 한글 뜻&#10;예) 1과 단어&#10;    apple, 사과" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+                <textarea id="data-register-input" class="dex-cheat-input form-textarea" placeholder="데이터 이름&#10;영어 단어, 한글 뜻&#10;예) 1과 단어&#10;    apple, 사과" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+                <div class="form-buttons">
                     <button id="btn-register-data" class="dex-settings-action-btn">등록하기</button>
                     <button id="btn-register-data-excel" class="dex-settings-action-btn dex-positive">엑셀로 일괄 등록</button>
                 </div>
@@ -113,7 +123,7 @@
 
         <!-- 학습 데이터 관리 창 (관리자용) — 학생 관리 창과 같은 목록 창: 맨 위 검색창, "전체 선택 / N개",
              줄 왼쪽 체크박스로 고르고 아래 "삭제하기"로 여러 개를 한 번에 삭제 -->
-        <div id="admin-data-manage-modal" class="mp-modal hidden">
+        <div id="admin-data-manage-modal" class="mp-modal is-full hidden">
             <div class="mp-box list-panel">
                 <button id="admin-data-manage-close-btn" class="quiz-close-btn">×</button>
                 <div class="list-panel-header">
@@ -130,13 +140,13 @@
                     <!-- 데이터 목록이 동적으로 추가됨 -->
                 </div>
                 <button id="btn-delete-data" class="dex-settings-action-btn dex-danger admin-list-action" disabled>삭제하기</button>
-                <div id="data-delete-feedback" class="admin-delete-feedback"></div>
+                <div id="data-delete-feedback" class="field-feedback"></div>
             </div>
         </div>
 
         <!-- 학습 데이터 선택 창 (학생용) — 같은 목록 창. 누르면 그 데이터로 바뀌고, 지금 쓰고 있는 데이터
              줄에는 도감 파티 선택과 같은 초록 ✓ 배지(.is-current) -->
-        <div id="student-data-select-modal" class="mp-modal hidden">
+        <div id="student-data-select-modal" class="mp-modal is-full hidden">
             <div class="mp-box list-panel">
                 <button id="student-data-select-close-btn" class="quiz-close-btn">×</button>
                 <div class="list-panel-header">
@@ -175,7 +185,7 @@
             <button id="mp-join-btn" class="menu-item">초대 코드 입력</button>
             <button id="battle-together-back-btn" class="menu-item">뒤로가기</button>
             <!-- alert() 팝업 대신, 나머지 화면들과 같은 방식(.field-feedback)으로 인라인 표시 —
-                 데이터베이스가 아직 준비 안 됐을 때만 씀(아주 드문 경우) -->
+                 온라인 버전용 자리(이 로컬 버전에서는 항상 비어 있음) -->
             <div id="mp-together-feedback" class="field-feedback"></div>
         </div>
 
@@ -221,15 +231,10 @@
         <!-- 대결 화면: 상대 포켓몬은 포획 게임 요소(#monster 등)를 재사용 -->
         <div id="battle-preview-screen" class="hidden">
             <button id="battle-preview-close-btn" class="quiz-close-btn">×</button>
-            <!-- 대결 제한시간 — 닫기(×)와 대칭 위치, 대기 중일 때만 표시 -->
+            <!-- 대결 제한시간 — 닫기(×) 바로 왼쪽, 대기 중일 때만 표시 -->
             <div id="battle-turn-timer" class="hidden"></div>
-            <!-- 함께하기 연결 상태 아이콘 — 닫기(×) 바로 왼쪽 -->
+            <!-- 함께하기 연결 상태 아이콘 — 닫기(×) 바로 아래 -->
             <div class="mp-signal-icon hidden"></div>
-            <div id="battle-back-sprite-box"><div id="battle-back-sprite"></div></div>
-            <div id="battle-back-shiny-effect" class="hidden"></div>
-            <!-- 내 포켓몬 쪽 랭크업(칼춤)/회복(HP회복) 이펙트 — 이로치 이펙트와 같은 방식. 내 hp바/이름표
-                 (#battle-back-info, z-index 6)와 같은 층이라 그보다 아래에 그려짐. 상대 쪽은 #battle-foe-move-effect -->
-            <div id="battle-move-effect" class="hidden"></div>
             <div id="battle-back-info"><div id="battle-back-hp-fill"></div></div>
             <div id="battle-back-info-text">
                 <span id="battle-back-name"></span>
@@ -242,7 +247,7 @@
                     <button id="battle-switch-btn" class="menu-item">포켓몬</button>
                 </div>
                 <!-- "싸운다"를 누르면 위 메뉴 대신 이게 보임 — 공격/랭크업/회복 3개 버튼을
-                     renderBattleMoveMenu()(script.js)가 채워 넣음. 뒤로가기는 메인 메뉴로 복귀 -->
+                     renderBattleMoveMenu()(pokemon_battle.js)가 채워 넣음. 뒤로가기는 메인 메뉴로 복귀 -->
                 <div id="battle-move-menu" class="hidden">
                     <button id="battle-move-back-btn" class="battle-move-back-btn" aria-label="뒤로가기"></button>
                     <div id="battle-move-list"></div>
@@ -308,14 +313,14 @@
             </div>
         </div>
 
-        <!-- 포켓몬 도감 — "포켓몬 배틀"로 열면 선택 모드(dexPickerMode)가 되어 아래에 슬롯 바가 붙고,
+        <!-- 포켓몬 도감 — "포켓몬 배틀"로 열면 선택 모드(dexPickerMode)가 되어 오른쪽에 슬롯이 붙고,
              폼 칸 클릭이 슬롯 등록/해제를 겸함 -->
         <div id="dex-modal" class="hidden">
             <div id="dex-box">
-                <!-- 함께하기 파티 선택 대기 제한시간 — dex-close-btn(×)과 대칭 위치·여백 -->
+                <!-- 함께하기 파티 선택 대기 제한시간 — 위쪽 가운데 -->
                 <div id="dex-wait-timer" class="hidden"></div>
                 <div class="mp-signal-icon hidden"></div>
-                <!-- 도감 본문 래퍼 — 남는 높이를 채우고, 선택 모드의 슬롯 바·버튼 줄은 그 아래에 붙음 -->
+                <!-- 도감 본문 래퍼 — 남는 높이를 채우고, 선택 모드의 슬롯·버튼 줄은 그 오른쪽에 붙음 -->
                 <div id="dex-core">
                 <div id="dex-header">
                     <!-- 좌측 상단 자리: 목록 화면에서는 설정 버튼, 정보/설정 화면에서는 뒤로가기 버튼 —
@@ -344,8 +349,8 @@
                     <div id="dex-info-sprite-card">
                         <div id="dex-info-sprite-box"><div id="dex-info-sprite"></div></div>
                     </div>
-                    <!-- 폼 그리드: 이 종의 모든 폼을 한 줄에 3칸씩(잡은 폼은 컬러, 못 잡은 폼은 실루엣) -->
-                    <div id="dex-info-form-grid" class="hidden"></div>
+                    <!-- 폼 그리드: 이 종의 모든 폼을 한 줄에 4칸씩, 선택 모드는 2칸씩(잡은 폼은 컬러, 못 잡은 폼은 실루엣) -->
+                    <div id="dex-info-form-grid"></div>
                 </div>
 
                 <!-- 설정 화면: 두 버튼이 각각 아래 전용 페이지로 이동 -->
@@ -376,21 +381,21 @@
                 </div>
                 </div><!-- /#dex-core -->
 
-                <!-- 배틀 슬롯 바 — 선택 모드의 목록/정보 화면에서만 하단에 보임 -->
+                <!-- 배틀 슬롯 — 선택 모드의 목록/정보 화면에서만 오른쪽에 보임 -->
                 <div id="dex-battle-slot-row" class="hidden">
-                    <div class="battle-slot empty" data-slot="0">
+                    <div class="battle-slot empty">
                         <div class="battle-slot-sprite-box"><div class="battle-slot-sprite"></div></div>
                         <span class="battle-slot-form-icon hidden"></span>
                         <div class="battle-slot-name"></div>
                         <div class="battle-status-types type-badges"></div>
                     </div>
-                    <div class="battle-slot empty" data-slot="1">
+                    <div class="battle-slot empty">
                         <div class="battle-slot-sprite-box"><div class="battle-slot-sprite"></div></div>
                         <span class="battle-slot-form-icon hidden"></span>
                         <div class="battle-slot-name"></div>
                         <div class="battle-status-types type-badges"></div>
                     </div>
-                    <div class="battle-slot empty" data-slot="2">
+                    <div class="battle-slot empty">
                         <div class="battle-slot-sprite-box"><div class="battle-slot-sprite"></div></div>
                         <span class="battle-slot-form-icon hidden"></span>
                         <div class="battle-slot-name"></div>
@@ -410,20 +415,13 @@
             <span id="monster-owned-badge" class="dex-owned-badge hidden"></span>
             <span id="monster-name"></span>
             <span id="monster-bst"></span>
-            <!-- 배틀 프리뷰에서만 #monster-bst(CP) 대신 표시되는 타입 뱃지 한 줄(1~2개) -->
+            <!-- 배틀에서만 CP 대신 표시되는 타입 아이콘 한 줄(1~2개) -->
             <span id="monster-types" class="type-badges hidden"></span>
         </div>
         <button id="game-timer" class="hidden" type="button">05:00</button>
         <button id="cp-total" class="hidden" type="button">0.0k</button>
         <!-- 포획 게임 종료 — 배틀 화면의 닫기(×)와 같은 모양·같은 자리, 누르면 바로 시작 화면으로(pokemon_catch.js) -->
         <button id="game-close-btn" class="quiz-close-btn hidden" type="button">×</button>
-
-        <div id="monster" class="hidden"><div id="monster-sprite"></div></div>
-        <div id="shiny-effect" class="hidden"></div>
-        <!-- 상대 포켓몬 쪽 랭크업(칼춤)/회복(HP회복) 이펙트 — #shiny-effect와 같은 층(게임 컨테이너)에 둬서
-             상대 hp바/이름표(#monster-info, z-index 6)보다 아래에 그려지게 함(본가·원작처럼 HP 표시가 이펙트 위) -->
-        <div id="battle-foe-move-effect" class="hidden"></div>
-        <img id="pokeball" class="hidden" src="images/pokemon/pokeball/1.png" alt="포켓볼">
 
         <div id="control-panel" class="hidden">
             <div id="action-btns">
@@ -437,10 +435,10 @@
     </div>
 
     <script>
-    // 첫 화면부터 맞는 크기로 — 아래 큰 데이터 파일을 받기 전에 먼저 적용(script.js의 applyResponsiveScale과 같은 계산, 370은 BASE_WIDTH)
+    // 첫 화면부터 맞는 크기로 — 아래 큰 데이터 파일을 받기 전에 먼저 적용(script.js의 applyResponsiveScale과 같은 계산, 640은 BASE_WIDTH)
     (function () {
         var f = document.getElementById('game-frame'), c = document.getElementById('game-container');
-        if (f && c && f.clientWidth) c.style.transform = 'scale(' + f.clientWidth / 370 + ')';
+        if (f && c && f.clientWidth) c.style.transform = 'scale(' + f.clientWidth / 640 + ')';
     })();
     </script>
     <script type="module" src="firebase_config.js"></script>

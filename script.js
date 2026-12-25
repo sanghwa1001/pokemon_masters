@@ -3,7 +3,6 @@
 // 로드 순서상 다른 모든 로직 파일보다 먼저 실행됨.
 
 const monster     = document.getElementById('monster');
-const shinyEffect = document.getElementById('shiny-effect');
 const gameContainer = document.getElementById('game-container');
 const controlPanel = document.getElementById('control-panel');
 const monsterInfo = document.getElementById('monster-info');
@@ -13,17 +12,15 @@ const monsterBstEl  = document.getElementById('monster-bst');
 const monsterTypesEl = document.getElementById('monster-types');
 const monsterOwnedBadgeEl = document.getElementById('monster-owned-badge');
 // ===================== 반응형 스케일링 =====================
-// #game-container(370x600)를 렌더링된 #game-frame 너비 기준 배율로 스케일링(비율은 CSS aspect-ratio가 고정)
-const BASE_WIDTH  = 370;
-let currentScale = 1; // getThrowTargetBottom() 등 화면 좌표 기반 계산에서 로컬 좌표로 환산할 때 사용
+// #game-container(640x360 — 포케로그 논리 해상도 320x180의 2배)를 렌더링된 #game-frame 너비 기준 배율로 스케일링(비율은 CSS aspect-ratio가 고정)
+const BASE_WIDTH = 640;
+const PX = 2; // 포케로그 좌표 1 = 게임창 안쪽 2px (style.css :root의 화면 좌표 설명 참고)
 
 const gameFrame = document.getElementById('game-frame');
 
 // index.html의 인라인 스크립트가 같은 계산으로 첫 화면 배율을 먼저 적용함 — 계산을 바꾸면 그쪽도 같이 바꿀 것
 function applyResponsiveScale() {
-    if (!gameFrame) return;
     const scale = gameFrame.clientWidth / BASE_WIDTH;
-    currentScale = scale;
     gameContainer.style.transform = `scale(${scale})`;
 }
 
@@ -37,14 +34,12 @@ const resizeObserver = new ResizeObserver(() => {
         scaleRafId = null;
     });
 });
-if (gameFrame) resizeObserver.observe(gameFrame);
+resizeObserver.observe(gameFrame);
 
-// 최초 로드 시 1회 적용 (독립 실행 페이지라 #game-frame이 항상 보이는 상태이므로 이 한 번으로 충분함)
+// 최초 로드 시 1회 적용(이후 크기 변화는 위 resizeObserver가 처리)
 applyResponsiveScale();
 
-
-
-// ===================== 9세대 확장: 카테고리 기반 등장/포획 시스템 =====================
+// ===================== 카테고리(일반·메가·거다이맥스)와 종·폼 구분 =====================
 // POKEMON_DATA의 각 항목은 category("normal"/"mega"/"gmax")와 species(폼 그룹핑용 기본 번호)를 가짐.
 
 // 카테고리별 ID 목록으로 분리
@@ -64,13 +59,9 @@ const NORMAL_SPECIES_LIST = Object.keys(NORMAL_BY_SPECIES);
 // 별도 항목으로 세지 않고, 포획 시 해당 species(기본형)을 도감에 등록하는 방식으로 흡수됨.
 const DEX_SPECIES_ORDER = NORMAL_SPECIES_LIST.slice().sort((a, b) => Number(a) - Number(b));
 
-// 각 species의 "대표 개체" id — 도감 목록에 보여줄 이름/아이콘 기준(항상 기본형). 폼 그룹 안에
-// species와 정확히 같은 id가 있으면 그걸 쓰고, 없는 극소수 케이스만 첫 폼으로 대체함.
-
 // 이로치 등장 이펙트: 원본 GIF를 771x771 프레임으로 크롭해 이어붙인 필름스트립(31프레임)
 const SHINY_EFFECT_SRC        = 'images/pokemon/layout/shiny.png';
 const SHINY_FRAME_COUNT       = 31;
-const SHINY_NATIVE_WIDTH      = 23901;
 const SHINY_FRAME_INTERVAL_MS = 30; // 원본 gif의 실제 프레임(1~28번) 재생 속도와 동일하게 맞춤
 
 // CP 합계를 천 단위 쉼표로 표시 (예: 1234 → "1,234")
@@ -78,42 +69,56 @@ function formatCpTotal(cp) {
     return Math.round(cp).toLocaleString('ko-KR');
 }
 
-const CATEGORY_FOLDER = {
-    normal: { base: 'front',      shiny: 'front_shiny' },
-    mega:   { base: 'front_mega', shiny: 'front_mega_shiny' },
-    gmax:   { base: 'front_gmax', shiny: 'front_gmax_shiny' },
-};
-const SPRITE9_ROOT = 'images/pokemon/pokemon';
-
-// 앞모습 스프라이트 경로 — 그 폼의 카테고리(normal/mega/gmax)와 이로치 여부로 폴더를 골라 조합함.
-// 포획 게임·도감·배틀이 모두 이 함수 하나로 경로를 만듦(아이콘 경로는 capturedIconSrc 참고)
-function frontSpriteSrc(id, isShiny) {
-    const category = (POKEMON_DATA[id] && POKEMON_DATA[id].category) || 'normal';
-    const folders = CATEGORY_FOLDER[category] || CATEGORY_FOLDER.normal;
-    return `${SPRITE9_ROOT}/${isShiny ? folders.shiny : folders.base}/${id}.png`;
-}
-
-// 앞모습 실측값(SPRITE_OFFSETS)에서 일반/이로치 값을 골라 같은 이름으로 돌려줌(없으면 null)
-function getFrontSpriteMetrics(id, isShiny) {
-    const o = typeof SPRITE_OFFSETS !== 'undefined' ? SPRITE_OFFSETS[id] : null;
-    if (!o) return null;
-    return isShiny
-        ? { x: o.shinyX, y: o.shinyY, w: o.shinyW, h: o.shinyH, topSafety: o.shinyTopSafety, effectW: o.shinyEffectW, effectH: o.shinyEffectH }
-        : { x: o.x, y: o.y, w: o.w, h: o.h, topSafety: o.topSafety, effectW: o.effectW, effectH: o.effectH };
-}
+// ===================== 프리로드 =====================
+// 언제 무엇을 미리 받는지 —
+//   1. 페이지를 열 때:            COMMON_IMAGES(아래). 기다리지 않음. 다 받으면 가장 큰 이로치 이펙트를 이어서 받음
+//   2. 포획 시작(startGame):      그 판의 배경 + 첫 포켓몬. 최대 PRELOAD_TIMEOUT_MS. 이후의 포켓몬은 앞 포켓몬의 연출 동안 받음
+//   3. 배틀 "불러오는 중...":     그 판의 배경(최대 ARENA_BATTLE_TIMEOUT_MS) + 양쪽 포켓몬 + COMMON_IMAGES(preloadBattleAssets)
+// 화면에 쓰는 그림(버튼·창·아이콘·이펙트)을 추가하면 COMMON_IMAGES에 한 줄 넣으면 됨. 배경과 포켓몬은 뽑힌 것만 받으므로 적을 필요 없음
+const COMMON_IMAGES = [
+    'layout/action_box.png',       // 액션박스 테두리
+    'layout/left_arrow.png',       // 기술·교체 메뉴 뒤로가기
+    'layout/databox_thin.png',     // 내 데이터 박스
+    'layout/databox_thin_foe.png', // 상대·야생 데이터 박스
+    'layout/overlay_hp.png',       // HP 채움(색 띠)
+    'layout/overlay_hp_back.png',  // 상태 확인 창 HP 바
+    'layout/types.png',            // 타입 글자 뱃지
+    'layout/types_short.png',      // 이름 옆 타입 아이콘
+    'layout/judgment.png',         // 상성 아이콘
+    'layout/random.png',           // 상태 확인 창 물음표
+    'layout/icon_signal.png',      // 신호 아이콘
+    'layout/icon_nosignal.png',    // 끊김 아이콘(끊긴 순간엔 못 받을 수 있음)
+    'pokedex/icon_mega.png',       // 메가·거다이맥스 표시
+    'pokedex/icon_dynamax.png',
+    'pokedex/icon_own.png',        // 포획 완료 표시
+    'pokeball/poke.png',           // 몬스터볼
+    'pokeball/pb_particles.png',   // 잡혔을 때 별
+    'battle/swords_dance.png',     // 랭크업 이펙트
+    'battle/recover.png',          // 회복 이펙트
+].map(path => `images/pokemon/${path}`);
 
 // 이미지를 미리 받아 캐시에 올림 — 받으면 true, 오류(파일 없음 등)면 false, timeoutMs 안에 못 받으면 null
-// (시간 초과여도 받기는 계속되고 진행은 막지 않음 — 호출하는 쪽이 "없는 그림"과 "느린 그림"을 구분할 수 있게)
+// (시간 초과여도 받기는 계속되고 진행은 막지 않음 — 호출하는 쪽이 "없는 그림"과 "느린 그림"을 구분할 수 있게).
+// decode: 화면에 그릴 준비까지 기다림 — 창이 가려져 있으면 늦어질 수 있어 timeoutMs가 짧은 곳에만 씀
 const PRELOAD_TIMEOUT_MS = 1000;
-function loadImage(src, timeoutMs = PRELOAD_TIMEOUT_MS) {
+const ARENA_BATTLE_TIMEOUT_MS = 5000;   // 배틀이 배경을 기다리는 한계 — 배경 때문에 배틀이 취소되지 않게 전체 제한시간보다 훨씬 짧게
+const COMMON_IMAGES_TIMEOUT_MS = 30000; // 이 시간이 지나면 덜 받았어도 이로치 이펙트를 받기 시작
+function loadImage(src, timeoutMs = PRELOAD_TIMEOUT_MS, decode = false) {
     return new Promise((resolve) => {
         const img = new Image();
         const timer = setTimeout(() => resolve(null), timeoutMs);
-        img.onload = () => { clearTimeout(timer); resolve(true); };
-        img.onerror = () => { clearTimeout(timer); resolve(false); };
+        const done = (ok) => { clearTimeout(timer); resolve(ok); };
+        img.onload = () => {
+            if (decode) img.decode().catch(() => {}).then(() => done(true));
+            else done(true);
+        };
+        img.onerror = () => done(false);
         img.src = src;
     });
 }
+
+Promise.all(COMMON_IMAGES.map(src => loadImage(src, COMMON_IMAGES_TIMEOUT_MS)))
+    .then(() => loadImage(SHINY_EFFECT_SRC));
 
 // 요소들을 즉시 투명으로 만들어 두는 페이드인 준비 — 포획 게임의 다음 몬스터 등장과 배틀의 첫 등장·기절 뒤 등장이 같이 씀.
 // 트랜지션을 잠깐 끄고 한 프레임을 강제로 그려 둬야(offsetHeight 읽기) 나중에 opacity를 올릴 때 페이드인이 정상 재생됨.
@@ -131,165 +136,371 @@ function formatMMSS(sec) {
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-// ===================== 스프라이트시트 애니메이션 재생 =====================
-// 가로 필름스트립 PNG를 background-position으로 옮겨 재생(canvas는 file://에서 tainted 오류라 배제).
-// 가로가 세로의 2배를 넘으면 스프라이트시트로 보고 프레임 수 = round(가로/세로)
-const SPRITE_FRAME_INTERVAL_MS = 90; // Pokemon Essentials 기본 프레임 딜레이(90ms)와 동일하게 맞춤
-
-let spriteAnimTimerId = null;
-function stopSpriteAnimation() {
-    if (spriteAnimTimerId !== null) {
-        clearInterval(spriteAnimTimerId);
-        spriteAnimTimerId = null;
-    }
+// ===================== 포켓몬 그림 =====================
+// 앞모습(front)·뒷모습(back)·아이콘(icon)은 모두 "종류 + 카테고리(_mega/_gmax) + 이로치(_shiny)" 폴더의 id.png.
+// 새 포켓몬은 pokemon_data.js에 정보, 이 폴더들에 그림을 넣고 python3 tools/update_sprites.py를 한 번 실행하면
+// 크기·서는 자리·볼 조준·이펙트·기절 연출까지 같은 규칙으로 적용됨(포켓몬별 코드는 두지 않음)
+const SPRITE_ROOT = 'images/pokemon/pokemon';
+function spriteInfo(kind, id, isShiny) {
+    const category = (POKEMON_DATA[id] && POKEMON_DATA[id].category) || 'normal';
+    const folder = kind + (category === 'normal' ? '' : `_${category}`) + (isShiny ? '_shiny' : '');
+    return { folder, id, src: `${SPRITE_ROOT}/${folder}/${id}.png` };
+}
+function frontSpriteSrc(id, isShiny) {
+    return spriteInfo('front', id, isShiny).src;
 }
 
-// monster는 <div>라 background-image로 표시함.
-// 퍼센트 기반 CSS steps()는 프레임이 겹쳐 보이는 버그가 있어 반드시 픽셀 단위 계산을 유지할 것
-let currentSpriteSrc = null; // 비동기 로딩 도중 몬스터가 바뀌었는지 추적용 (style 문자열 비교보다 안전)
-let currentMonsterFrameSize = 0;   // 현재 몬스터의 원본 프레임 크기(naturalHeight) — 샤이니 이펙트가 재사용
-let currentMonsterDisplaySize = 0; // 현재 몬스터의 실제 표시 크기(SPRITE_SIZE_REF 보정 반영됨) — 샤이니 이펙트가 재사용
+// 그림 실측값(tools/update_sprites.py가 만든 값) — 아직 재지 않은 그림이면 null
+function getSpriteMetrics({ folder, id }) {
+    const table = SPRITE_OFFSETS[folder] || BACK_SPRITE_OFFSETS[folder];
+    return (table && table[id]) || null;
+}
+
+const SPRITE_FRAME_INTERVAL_MS = 90; // Pokemon Essentials 기본 프레임 딜레이(90ms)와 동일하게 맞춤
 
 // 원본 프레임이 이 값보다 작으면 그만큼 작게 표시해 종족 간 몸집 차이를 반영(평균이 박스의 약 54%)
 const SPRITE_REFERENCE_SIZE = 140;
 
-// ===================== 정지 이미지 크기 보정 =====================
-// 원본 캔버스 크기가 형제 폼과 안 맞는 폼(예: 자시안 89px vs 코스튬 192px)은 크기 계산에만 기본형 값을 씀.
-// ⚠️ front/front_shiny의 정지 이미지 여부가 다를 수 있어 NORMAL/SHINY 명단을 분리 — 새 포켓몬은 폴더별로
-// 진짜 정지 이미지일 때만 넣을 것(잘못 넣으면 조용히 틀린 보정이 들어감). 값은 기본형의 species ID
-const SPRITE_SIZE_REF_SPECIES_NORMAL = {
-    '716': '716',           // 형제 폼과 이미 크기가 같아 값은 안 바뀌지만, 일관성을 위해 포함
-    '791-1': '791',
-    '792-1': '792',
-    '802-1': '802',
-};
-const SPRITE_SIZE_REF_SPECIES_SHINY = {
-    '716': '716',
-    '25-1': '25',            // front_shiny만 정지 이미지, front는 정상 애니메이션 → NORMAL 명단엔 없음
-    '25-2': '25',
-    '25-3': '25',
-    '25-4': '25',
-    '25-5': '25',
-    '25-6': '25',
-    '791-1': '791',
-    '792-1': '792',
-    '802-1': '802',
-};
+// 그림 한 장의 표시 크기·위치 계산 — 앞모습·뒷모습, 포획·배틀·도감·선택 슬롯이 모두 이 함수 하나를 씀.
+// 돌려주는 값은 전부 화면 px. 실측값이 없는 그림은 프레임 전체를 몸으로 봄
+// onField: 전장에서는 포케로그처럼 원본 크기 그대로 그림(큰 포켓몬도 줄이지 않음). 도감·슬롯은 칸에 맞춰 줄임
+// maxHeight: 동작 전체(몸 중심이 가운데)가 이 높이를 넘는 포켓몬만 더 줄임 — 슬롯이 씀
+function computeSpriteLayout(info, naturalW, naturalH, boxWidth, { onField = false, maxHeight = Infinity } = {}) {
+    const frameCount = Math.max(1, Math.round(naturalW / naturalH));
+    const frameW = naturalW / frameCount;
+    const m = getSpriteMetrics(info) || { x: 0, y: 0, w: frameW, h: naturalH };
+    const top = m.h / 2 + (m.topSafety || 0);       // 몸 중심에서 동작 중 가장 높은 지점까지(원본 px)
+    const ground = m.h / 2 + (m.bottomSafety || 0); // 몸 중심에서 땅(동작 중 가장 낮은 지점)까지(원본 px)
 
-// 앞모습 표시 크기/위치 계산 — 포획 게임·배틀 상대·도감 정보·선택 슬롯이 함께 씀.
-// 정지 이미지(frameCount 1)도 같은 계산을 해야 다른 포켓몬과 크기가 맞음
-function computeFrontSpriteLayout(id, isShiny, naturalW, naturalH, boxWidth) {
-    const frameSize  = naturalH;
-    const frameCount = frameSize > 0 ? Math.max(1, Math.round(naturalW / frameSize)) : 1;
+    // 박스 너비 = SPRITE_REFERENCE_SIZE px 비율로 확대. size는 원본 그림 크기가 다른 것만 맞추는 배율
+    let scale = (m.size || 1) * boxWidth / SPRITE_REFERENCE_SIZE; // 실측값은 원본 px 기준이라 모두 이 배율을 곱함
+    if (onField) scale *= fieldSpriteScale(info.id);
+    else scale = Math.min(scale, boxWidth / naturalH, maxHeight / (2 * Math.max(top, ground)));
+    const displayH = naturalH * scale;
 
-    // 보정 종은 크기 계산에만 기본형을 참조 — 캔버스 여백 비율이 폼마다 달라서
-    // 기준값 = 기본형 그림높이 × (이 폼 캔버스 ÷ 이 폼 그림높이)
-    const refSpeciesId = isShiny ? SPRITE_SIZE_REF_SPECIES_SHINY[id] : SPRITE_SIZE_REF_SPECIES_NORMAL[id];
-    const refMetrics = refSpeciesId ? getFrontSpriteMetrics(refSpeciesId, isShiny) : null;
-    const ownMetricsForSize = getFrontSpriteMetrics(id, isShiny) || { h: frameSize };
-    const effectiveFrameSize = refMetrics ? refMetrics.h * frameSize / ownMetricsForSize.h : frameSize;
-
-    // 박스 너비 = SPRITE_REFERENCE_SIZE px 비율로 확대하고, 그보다 큰 개체는 박스 너비에서 클램프
-    const scale = boxWidth / SPRITE_REFERENCE_SIZE;
-    const displaySize = Math.min(effectiveFrameSize * scale, boxWidth);
-
-    // x/y 보정값은 원본 픽셀 기준이라 displaySize/frameSize 비율을 곱해야 함(boxWidth/140 금지).
-    // 위치는 항상 자기 값이고, 일반/이로치 그림 구조가 다른 종이 있어 x/y와 shinyX/shinyY를 구분
-    const off = getFrontSpriteMetrics(id, isShiny) || { x: 0, y: 0 };
-    const pixelScale = displaySize / frameSize;
-    const dx = off.x * pixelScale;
-    const dy = off.y * pixelScale;
-
-    return { frameSize, frameCount, displaySize, dx, dy };
+    return {
+        frameCount,
+        displayW: frameW * scale,
+        displayH,
+        dx: m.x * scale,                                      // 그림 중심을 박스 중심으로 옮기는 값
+        dy: m.y * scale,
+        centerX: (m.spanX || 0) * scale,                      // 몸 중심에서 전체 동작 폭의 가운데까지
+        ground: ground * scale,
+        top: top * scale,
+        effectSize: getEffectSize(m.effectW || m.w, m.effectH || m.h, scale),
+        effectH: (m.effectH || m.h) * scale,
+    };
 }
 
 // 레이아웃을 안쪽 레이어에 적용 — 레이어 크기를 프레임 한 칸과 같게 맞춰 프레임이 겹쳐 보이지 않게 함
-function applyFrontSpriteLayout(spriteEl, layout) {
-    const { displaySize, frameCount, dx, dy } = layout;
-    spriteEl.style.width  = `${displaySize}px`;
-    spriteEl.style.height = `${displaySize}px`;
-    spriteEl.style.backgroundSize = `${displaySize * frameCount}px ${displaySize}px`;
+function applySpriteLayout(spriteEl, layout) {
+    const { displayW, displayH, frameCount, dx, dy } = layout;
+    spriteEl.style.width  = `${displayW}px`;
+    spriteEl.style.height = `${displayH}px`;
+    spriteEl.style.backgroundSize = `${displayW * frameCount}px ${displayH}px`;
     spriteEl.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
 }
 
-// 필름스트립 재생(앞모습/뒷모습 공통) — 돌려주는 interval id(정지 이미지면 null)로 호출한 쪽이 멈춤
-function startFilmstrip(spriteEl, frameWidth, frameCount) {
+// 필름스트립 재생(앞모습/뒷모습 공통) — 가로로 이어 붙인 PNG를 background-position으로 옮김.
+// 돌려주는 interval id(정지 이미지면 null)로 호출한 쪽이 멈춤.
+// onFrame(번호)는 프레임이 바뀔 때마다 불림
+function startFilmstrip(spriteEl, frameWidth, frameCount, onFrame) {
     let frameIndex = 0;
     const drawFrame = () => {
         spriteEl.style.backgroundPosition = `-${frameIndex * frameWidth}px 0px`;
+        if (onFrame) onFrame(frameIndex);
         frameIndex = (frameIndex + 1) % frameCount;
     };
     drawFrame();
     return frameCount > 1 ? setInterval(drawFrame, SPRITE_FRAME_INTERVAL_MS) : null;
 }
 
-function displayMonsterSprite(el, src, id, onReady) {
-    stopSpriteAnimation();
-    currentSpriteSrc = src;
+// ----- 전장에서의 크기(포케로그 pokemon.ts getSpriteScale, battle-scene.ts updateFieldScale) -----
+// 거다이맥스는 1.5배로 그리고, 그동안 전장(#field — 배경만 빼고) 전체를 멀리서 보듯 줄임
+const FIELD_SPRITE_SCALE = { normal: 1, mega: 1, gmax: 1.5 };
+const fieldSprites = [];
+function fieldSpriteScale(id) {
+    return FIELD_SPRITE_SCALE[POKEMON_DATA[id] && POKEMON_DATA[id].category] || 1;
+}
+function updateFieldZoom() {
+    const largest = Math.max(...fieldSprites.map(field => field.scale));
+    const zoom = Math.floor(Math.pow(1 / largest, 0.7) * 40) / 40;
+    gameContainer.style.setProperty('--field-zoom', zoom);
+}
 
-    const sprite = el.querySelector('#monster-sprite') || el;
-    sprite.style.backgroundRepeat = 'no-repeat';
-    sprite.style.backgroundPosition = '0 0';
-    sprite.style.backgroundSize = 'contain';
-    sprite.style.backgroundImage = `url("${src}")`;
-    sprite.style.width  = '100%';
-    sprite.style.height = '100%';
-    sprite.style.transform = 'translate(-50%, -50%)'; // 오프셋 정보 없으면 순수 중앙
+// ===================== 애니메이션 공통 도구 =====================
+const EASE = {
+    in: 'ease-in', out: 'ease-out', inOut: 'ease-in-out',
+    inCubic:  'cubic-bezier(0.55, 0.055, 0.675, 0.19)',
+    outCubic: 'cubic-bezier(0.215, 0.61, 0.355, 1)',
+    inSine:   'cubic-bezier(0.47, 0, 0.745, 0.715)',
+    outSine:  'cubic-bezier(0.39, 0.575, 0.565, 1)',
+    spring:   'cubic-bezier(0.34, 1.56, 0.64, 1)',
+};
+const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
-    const probe = new Image();
-    probe.onload = () => {
-        if (currentSpriteSrc !== src) return; // 그 사이 다른 몬스터로 바뀌었으면 무시
+// 애니메이션이 실제로 끝날 때까지 기다림 — 시간이 아니라 화면을 기준으로 이어져, 느린 기기에서도 동작이 겹치지 않음
+const play = (el, keyframes, options) => el.animate(keyframes, options).finished.catch(() => {});
 
-        // src 경로에 "_shiny"가 있으면 이로치 버전 — 이 값 하나로 크기/위치 계산을 전부 분기함
-        const isShinySrc = src.includes('_shiny');
-
-        // 바깥 박스(el)의 실제 렌더링 픽셀 크기를 기준으로 계산(반응형 스케일과 무관하게 항상 정확)
-        const boxWidth = el.clientWidth || parseFloat(getComputedStyle(el).width) || 288;
-        const layout = computeFrontSpriteLayout(id, isShinySrc, probe.naturalWidth, probe.naturalHeight, boxWidth);
-
-        // 샤이니 이펙트가 이 몬스터의 "원본 프레임 크기 대비 실제 표시 크기 비율"을 그대로
-        // 재사용할 수 있도록 전역에 저장 (SPRITE_SIZE_REF로 크기가 보정된 종도 정확히 반영됨)
-        currentMonsterFrameSize = layout.frameSize;
-        currentMonsterDisplaySize = layout.displaySize;
-
-        applyFrontSpriteLayout(sprite, layout);
-        spriteAnimTimerId = startFilmstrip(sprite, layout.displaySize, layout.frameCount);
-        if (onReady) onReady(); // 샤이니 이펙트 등, 크기 계산이 끝난 뒤에만 안전하게 실행돼야 하는 후속 작업용
+// duration(ms) 동안 화면이 그려질 때마다 draw(진행도 0~1)를 불러 스타일을 직접 바꿈. 돌려주는 함수를 부르면 그 자리에서 멈춤.
+// play()는 재생되는 동안 브라우저가 전장을 여러 겹으로 나눠 그려, 시작·끝에 도트가 1px쯤 밀림 —
+// 크게 움직이는 동작은 티가 나지 않아 play()를 쓰고, 멈춰 있는 그림에 거는 효과와 값이 변하는 막대(hp바)는 이것을 씀
+function playFrames(duration, draw) {
+    let rafId, start;
+    const step = (now) => {
+        start ??= now;
+        const t = Math.min(1, (now - start) / duration);
+        if (t < 1) rafId = requestAnimationFrame(step);
+        draw(t);
     };
-    probe.src = src;
+    draw(0);
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+}
+
+// el에 걸린(끝나고 멈춰 있는 것 포함) 애니메이션 목록 — CSS transition은 뺌
+const animationsOf = (el) => el.getAnimations().filter(a => !(a instanceof CSSTransition));
+
+// 전장에 서는 포켓몬 하나(바깥 박스 + 그림 + 이로치 이펙트) — 야생·상대는 foeSprite, 내 포켓몬은 mySprite가 같은 코드로 움직임.
+// show()가 그림을 받아 크기를 정하고 spot 자리에 세워 재생하고, 이로치면 등장 이펙트까지 냄. layout은 이펙트·기절 연출이 그대로 가져다 씀
+function createFieldSprite(kind, boxEl, spriteEl, shinyEl, defaultSpot) {
+    let timerId = null;
+    let shinyTimerId = null;
+    let token = 0; // 받는 도중 다른 포켓몬으로 바뀌었는지 추적
+
+    // 물들이기 — 지금 프레임을 그린 캔버스 위에 같은 모양의 단색 실루엣을 겹치고, 실루엣의 투명도만 바꿈(필터처럼 매 프레임
+    // 다시 그리지 않음). 배경 그림과 캔버스는 화면 배율에 따라 가장자리가 1px 어긋나 외곽선이 비치므로, 물든 동안은
+    // 배경 그림을 감추고(.tinted) 둘 다 캔버스로 보여줌. 작은 그림이라 CPU로 그림 — GPU 캔버스는 처음 쓸 때 멈칫함
+    const [plainCtx, tintCtx] = ['sprite-plain', 'sprite-tint'].map(className => {
+        const el = document.createElement('canvas');
+        el.className = className;
+        spriteEl.appendChild(el);
+        return el.getContext('2d', { willReadFrequently: true });
+    });
+    const tintEl = tintCtx.canvas;
+    let tintColor = null; // 물들어 있는 동안만 값이 있음
+    let frameNo = 0;
+    let image = null;
+    const drawTint = (color) => {
+        const { width, height } = tintEl;
+        const frameW = image.naturalWidth / field.layout.frameCount; // 정수가 아닌 그림도 있어 반올림하지 않음(뒤 프레임일수록 밀림)
+        [plainCtx, tintCtx].forEach(ctx => {
+            ctx.globalCompositeOperation = 'copy';
+            ctx.drawImage(image, frameNo * frameW, 0, frameW, height, 0, 0, width, height);
+        });
+        tintCtx.globalCompositeOperation = 'source-in';
+        tintCtx.fillStyle = color;
+        tintCtx.fillRect(0, 0, width, height);
+    };
+    const endTint = () => {
+        tintColor = null;
+        spriteEl.classList.remove('tinted');
+    };
+
+    const field = {
+        boxEl, spriteEl,
+        // 그림을 받기 전(느린 연결)이나 못 받았을 때도 이펙트·기절 연출이 멈추지 않게 표준 크기로 시작
+        layout: computeSpriteLayout({}, SPRITE_REFERENCE_SIZE, SPRITE_REFERENCE_SIZE, parseFloat(getComputedStyle(boxEl).width), { onField: true }),
+        scale: 1, // 지금 서 있는 포켓몬의 fieldSpriteScale() — 전장 축소가 씀
+        // 재생을 전부 멈춤(그림·이로치 이펙트). 받는 중이던 그림도 나타나지 않음
+        stop() {
+            token++;
+            clearInterval(timerId);
+            timerId = null;
+            field.stopShiny();
+        },
+        // 이로치 등장 이펙트 — 이로치 평균 크기 × 이 포켓몬의 표시 배율
+        playShiny() {
+            field.stopShiny();
+            const { effectSize, effectH } = field.layout;
+            shinyTimerId = playFrameEffect(shinyEl, boxEl, effectSize, effectH, SHINY_EFFECT);
+        },
+        stopShiny() {
+            clearInterval(shinyTimerId);
+            shinyTimerId = null;
+            shinyEl.classList.add('hidden');
+        },
+        // 단색으로 물들임(바로)
+        tint(color) {
+            if (!image) return; // 아직 그림이 없으면 물들일 것도 없음
+            animationsOf(tintEl).forEach(a => a.cancel());
+            tintColor = color;
+            drawTint(color);
+            spriteEl.classList.add('tinted');
+            tintEl.style.opacity = '1';
+        },
+        // 물든 색을 뺌. duration을 주면 그동안 서서히
+        untint(duration = 0, easing = 'linear') {
+            animationsOf(tintEl).forEach(a => a.cancel());
+            tintEl.style.opacity = '0';
+            if (!duration || !tintColor) { endTint(); return; }
+            tintEl.animate({ opacity: [1, 0] }, { duration, easing }).finished.then(endTint, () => {});
+        },
+        // withShiny: 이로치 이펙트를 낼지(기절한 채 다시 그릴 때만 뺌)
+        show(id, isShiny, spot, withShiny = isShiny) {
+            field.stop();
+            const myToken = token;
+            spriteEl.style.backgroundImage = 'none'; // 새 그림을 받는 동안 이전 포켓몬이 보이지 않게
+            image = null;
+            const load = (info, fallback) => {
+                const probe = new Image();
+                probe.onload = () => {
+                    if (myToken !== token) return;
+                    const boxWidth = boxEl.clientWidth || parseFloat(getComputedStyle(boxEl).width);
+                    const layout = field.layout = computeSpriteLayout(info, probe.naturalWidth, probe.naturalHeight, boxWidth, { onField: true });
+                    field.scale = fieldSpriteScale(id);
+                    updateFieldZoom();
+                    spriteEl.style.backgroundImage = `url("${info.src}")`;
+                    applySpriteLayout(spriteEl, layout);
+                    placeOnField(boxEl, spot, layout);
+                    image = probe;
+                    [plainCtx, tintCtx].forEach(({ canvas }) => {
+                        canvas.width  = Math.round(probe.naturalWidth / layout.frameCount);
+                        canvas.height = probe.naturalHeight;
+                    });
+                    timerId = startFilmstrip(spriteEl, layout.displayW, layout.frameCount, (i) => {
+                        frameNo = i;
+                        if (tintColor) drawTint(tintColor);
+                    });
+                    drawTint('#000'); // 첫 흡수 때 몰리지 않게 등장할 때 미리 그려 둠
+                    if (withShiny) field.playShiny(); // 크기·자리가 정해진 뒤라야 이펙트가 맞게 놓임
+                };
+                probe.onerror = () => {
+                    if (myToken === token && fallback) load(fallback, null);
+                };
+                probe.src = info.src;
+            };
+            load(spriteInfo(kind, id, isShiny), fallbackSpriteInfo(kind, id, isShiny));
+        },
+    };
+    placeOnField(boxEl, defaultSpot); // 첫 그림을 받기 전 기본 위치
+    fieldSprites.push(field);
+    return field;
+}
+
+// 그 폼의 그림 파일이 없을 때 대신 쓰는 기본 폼 그림(기본 폼 자신이면 null)
+function fallbackSpriteInfo(kind, id, isShiny) {
+    const species = POKEMON_DATA[id] && POKEMON_DATA[id].species;
+    return species && species !== id ? spriteInfo(kind, species, isShiny) : null;
+}
+
+// ===================== 전장(포케로그 화면 구성) =====================
+// 포켓몬이 서는 자리(포케로그와 같은 좌표) — 전체 동작 폭의 가운데가 x, 가장 낮은 지점이 y에 옴.
+// 자리를 옮기려면 여기만 고치면 됨(볼 조준·이펙트·기절 연출은 따라감)
+const FIELD_SPOT = {
+    wild:   { x: 234 * PX, y: 84 * PX },  // 야생(encounter-phase.ts: -66에서 300만큼 들어옴)
+    foe:    { x: 236 * PX, y: 84 * PX },  // 배틀 상대(pokemon.ts EnemyPokemon)
+    player: { x: 106 * PX, y: 148 * PX }, // 내 포켓몬(pokemon.ts PlayerPokemon)
+};
+
+// 바깥 박스를 자리에 세움. layout은 computeSpriteLayout() 값(없으면 박스 아래쪽 가운데를 자리에 맞춤)
+function placeOnField(boxEl, spot, layout) {
+    const boxH = parseFloat(getComputedStyle(boxEl).height); // 숨겨져 있어도 CSS 지정값을 얻음
+    const { centerX, ground } = layout || { centerX: 0, ground: boxH / 2 };
+    boxEl.style.left = `${spot.x - centerX}px`;
+    boxEl.style.top  = `${spot.y - boxH / 2 - ground}px`;
+}
+
+// 포켓몬 몸 중심(게임창 안쪽 좌표) — 그림이 박스 정중앙에 오도록 보정되므로 박스 중심이 곧 몸 중심.
+// 박스가 translateX(-50%)라 offsetLeft가 가로 중심이고, 연출 중의 transform에는 영향받지 않음
+function fieldCenter(boxEl) {
+    return { x: boxEl.offsetLeft, y: boxEl.offsetTop + boxEl.offsetHeight / 2 };
+}
+
+const foeSprite = createFieldSprite('front', monster, monster.querySelector('#monster-sprite'),
+    document.getElementById('shiny-effect'), FIELD_SPOT.wild);
+
+// ===================== 배경(images/pokemon/background) =====================
+// 이름_bg = 배경, 이름_a = 내 쪽 발판, 이름_b = 상대 쪽 발판, 이름_b_1~3 = 상대 발판 장식(각각 있을 수도 없을 수도 있음)
+const ARENA_ROOT = 'images/pokemon/background';
+const ARENAS_WITH_PROPS = 'abyss badlands beach cave construction_site desert end factory fairy_cave graveyard ice_cave island jungle laboratory lake meadow metropolis mountain plains power_plant rockycoast ruins seabed snowy_forest temple volcano wasteland well'.split(' ');
+const ARENAS_PLAIN = 'dojo forest grass sea slum space swamp tall_grass town'.split(' ');
+// 움직이는 그림 — 프레임별 [시트 x, 시트 y, 폭, 높이, 화면 x, 화면 y](포케로그 assets/images/arenas의 같은 이름 json에서 옮겨 적음 — file://에서는 json을 읽을 수 없음)
+const ARENA_ANIMS = {
+    end_a: { sheetW: 155, frames: [[0,0,147,31,43,101],[0,0,147,31,43,101],[0,31,147,31,43,101],[0,31,147,31,43,101],[0,62,147,31,43,101],[0,62,147,31,43,101],[0,93,147,31,43,101],[0,93,147,31,43,101],[0,124,147,31,43,101],[0,124,147,31,43,101],[0,93,147,31,43,101],[0,93,147,31,43,101],[0,62,147,31,43,101],[0,62,147,31,43,101],[0,31,147,31,43,101],[0,31,147,31,43,101]] },
+    end_b: { sheetW: 170, frames: [[0,0,130,34,151,57],[0,0,130,34,151,57],[0,34,130,34,151,57],[0,34,130,34,151,57],[0,68,130,34,151,57],[0,68,130,34,151,57],[0,102,130,34,151,57],[0,102,130,34,151,57],[0,136,130,34,151,57],[0,136,130,34,151,57],[0,102,130,34,151,57],[0,102,130,34,151,57],[0,68,130,34,151,57],[0,68,130,34,151,57],[0,34,130,34,151,57],[0,34,130,34,151,57]] },
+    end_b_3: { sheetW: 148, frames: [[0,0,74,41,220,29],[0,0,74,41,220,29],[74,0,74,41,220,29],[74,0,74,41,220,29],[0,41,74,41,220,29],[0,41,74,41,220,29],[74,41,74,41,220,29],[74,41,74,41,220,29],[0,82,74,41,220,29],[0,82,74,41,220,29],[74,41,74,41,220,29],[74,41,74,41,220,29],[0,41,74,41,220,29],[0,41,74,41,220,29],[74,0,74,41,220,29],[74,0,74,41,220,29]] },
+    power_plant_b_3: { sheetW: 121, frames: [[85,0,36,47,243,26],[85,0,36,47,243,26],[0,0,43,49,243,24],[0,0,43,49,243,24],[43,0,42,49,243,24],[43,0,42,49,243,24]] },
+};
+const ARENA_FRAME_INTERVAL_MS = 1000 / 12;
+const arenaEl = document.getElementById('arena');
+const arenaBasesEl = document.getElementById('arena-bases');
+let arenaTimerId = null;
+
+// 전장을 비움(흰 바탕) — 시작 화면으로 돌아갈 때와 새 배경을 깔기 전. 움직이는 배경의 타이머도 여기서 멈춤
+function clearArena() {
+    clearInterval(arenaTimerId);
+    arenaTimerId = null;
+    arenaEl.replaceChildren();
+    arenaBasesEl.replaceChildren();
+    fieldSprites.forEach(field => { field.scale = 1; }); // 이전 게임의 포켓몬은 전장을 떠남
+    updateFieldZoom();
+}
+
+// 배경을 무작위로 하나 골라 깖 — 포획 게임·배틀이 시작될 때마다 호출. name을 주면 그 배경으로.
+// roll: 0~1 난수를 내는 함수 — 배경과 장식을 모두 이것으로 고르므로, 같은 값을 내면 같은 전장이 됨(함께하기).
+// 돌려주는 Promise는 그 판의 그림을 다 받으면(못 받은 그림이 있거나 timeoutMs가 지나도) 끝남
+function setArena(name, roll = Math.random, timeoutMs = PRELOAD_TIMEOUT_MS) {
+    clearArena();
+    const all = ARENAS_WITH_PROPS.concat(ARENAS_PLAIN);
+    const arena = name || all[Math.floor(roll() * all.length)];
+    const layers = [['bg', 'arena-layer'], ['b', 'arena-layer enemy']];
+    if (battlePreviewActive) layers.splice(1, 0, ['a', 'arena-layer']); // 포획 화면엔 내 포켓몬이 없어 내 쪽 발판도 없음
+    if (ARENAS_WITH_PROPS.includes(arena)) {
+        [1, 2, 3].forEach(i => { if (roll() < 0.5) layers.push([`b_${i}`, 'arena-layer enemy']); });
+    }
+    const srcOf = (suffix) => `${ARENA_ROOT}/${arena}_${suffix}.png`;
+    const ready = Promise.all(layers.map(([suffix]) => loadImage(srcOf(suffix), timeoutMs, true)));
+    const drawers = [];
+    const [bg, ...platforms] = layers.map(([suffix, cls]) => {
+        const key = `${arena}_${suffix}`;
+        const anim = ARENA_ANIMS[key];
+        const el = document.createElement(anim ? 'div' : 'img');
+        el.className = cls;
+        if (!anim) {
+            el.src = srcOf(suffix);
+            el.alt = '';
+            return el;
+        }
+        el.style.backgroundImage = `url("${srcOf(suffix)}")`;
+        el.style.backgroundSize = `${anim.sheetW * PX}px auto`;
+        const draw = (tick) => {
+            const [sx, sy, w, h, x, y] = anim.frames[tick % anim.frames.length].map(v => v * PX);
+            el.style.backgroundPosition = `-${sx}px -${sy}px`;
+            el.style.width = `${w}px`;
+            el.style.height = `${h}px`;
+            el.style.transform = `translate(${x}px, ${y}px)`;
+        };
+        draw(0);
+        drawers.push(draw);
+        return el;
+    });
+    arenaEl.append(bg);
+    arenaBasesEl.append(...platforms);
+    if (drawers.length) {
+        let tick = 0;
+        arenaTimerId = setInterval(() => { tick++; drawers.forEach(draw => draw(tick)); }, ARENA_FRAME_INTERVAL_MS);
+    }
+    return ready;
 }
 
 const TYPE_ICON_ORDER = ["NORMAL", "FIGHTING", "FLYING", "POISON", "GROUND", "ROCK", "BUG", "GHOST",
     "STEEL", "QMARKS", "FIRE", "WATER", "GRASS", "ELECTRIC", "PSYCHIC", "ICE", "DRAGON", "DARK",
     "FAIRY", "STELLAR"];
-const TYPE_ICON_INDEX = {};
-TYPE_ICON_ORDER.forEach((t, i) => { TYPE_ICON_INDEX[t] = i; });
-const TYPE_BADGE_HEIGHT = 21; // px, .type-badge와 반드시 일치
-const TYPE_BADGE_SMALL_HEIGHT = 13; // px, 상태 확인 창·선택창 슬롯·도감 폼 칸의 작은 뱃지(.battle-status-types .type-badge, .dex-form-types .type-badge)와 반드시 일치
 
-// 컨테이너를 types 개수만큼의 .type-badge로 채움. badgeHeight: CSS에서 다른 높이를 쓰는 곳이 넘겨줌
-function renderTypeBadges(container, types, badgeHeight = TYPE_BADGE_HEIGHT) {
-    container.innerHTML = '';
+// 타입 그림을 container에 types 순서대로 붙임. kind: 'type-badge'(글자 뱃지, types.png) | 'type-icon-short'(정사각형, types_short.png).
+// 여기서는 몇 번째 줄인지(--type-row)만 정하고, 크기는 쓰는 자리마다 CSS의 --type-w/--type-h가 정함
+function appendTypeIcons(container, types, kind) {
     (types || []).forEach(t => {
-        const badge = document.createElement('span');
-        badge.className = 'type-badge';
-        const idx = TYPE_ICON_INDEX[t] || 0;
-        badge.style.backgroundPosition = `0 -${idx * badgeHeight}px`;
-        container.appendChild(badge);
+        const el = document.createElement('span');
+        el.className = kind;
+        el.style.setProperty('--type-row', Math.max(0, TYPE_ICON_ORDER.indexOf(t)));
+        container.appendChild(el);
     });
 }
-
-// 대결 화면 이름표 전용 — 긴 뱃지(types.png) 대신 짧은 타입 아이콘(types_short.png, 정사각형)을 이름 옆에
-// 붙임(긴 이름 + 두 타입이어도 타이머·신호 아이콘과 겹치지 않게). 크기는 .type-icon-short(CSS)와 반드시 일치
-const TYPE_ICON_SHORT_SIZE = 18;
-function renderShortTypeIcons(container, types) {
+function renderTypeIcons(container, types, kind) {
     container.innerHTML = '';
-    (types || []).forEach(t => {
-        const icon = document.createElement('span');
-        icon.className = 'type-icon-short';
-        icon.style.backgroundPosition = `0 -${(TYPE_ICON_INDEX[t] || 0) * TYPE_ICON_SHORT_SIZE}px`;
-        container.appendChild(icon);
-    });
+    appendTypeIcons(container, types, kind);
 }
 
 function updateMonsterInfo(picked) {
@@ -299,17 +510,13 @@ function updateMonsterInfo(picked) {
     currentMonsterName = picked.name;
     currentMonsterId = picked.id;
     currentIsShiny = picked.isShiny;
-    // 배틀 프리뷰에서는 이름 옆에 콜론(:) 없이 이름만 보여줌(콜론은 뒤에 "CP 값"이 붙는 걸
-    // 전제로 한 표기라, 지금은 타입 뱃지가 붙어서 안 맞음) — 포획 게임은 그대로 콜론 유지
+    // 포획 게임은 "이름: CP 값", 배틀은 이름 뒤에 타입 아이콘
     monsterNameEl.textContent = battlePreviewActive ? picked.name : `${picked.name}:`;
-    // 배틀 화면에서는 CP 대신 타입 뱃지 — 포획 게임은 다음에 이 함수가 불릴 때 CP로 돌아옴
+    monsterBstEl.classList.toggle('hidden', battlePreviewActive);
+    monsterTypesEl.classList.toggle('hidden', !battlePreviewActive);
     if (battlePreviewActive) {
-        monsterBstEl.classList.add('hidden');
-        monsterTypesEl.classList.remove('hidden');
-        renderShortTypeIcons(monsterTypesEl, (POKEMON_DATA[picked.id] || {}).types);
+        renderTypeIcons(monsterTypesEl, (POKEMON_DATA[picked.id] || {}).types, 'type-icon-short');
     } else {
-        monsterTypesEl.classList.add('hidden');
-        monsterBstEl.classList.remove('hidden');
         monsterBstEl.textContent = `CP ${formatCpTotal(picked.effectiveBst)}`;
     }
     // 이 폼+이로치를 잡은 적 있으면 이름 앞에 포획 완료 아이콘(치트 반영). 배틀 화면에선 숨김
@@ -318,16 +525,7 @@ function updateMonsterInfo(picked) {
     monsterInfo.classList.remove('hidden');
     monsterInfoText.classList.remove('hidden');
     // 포획 게임: 이름 줄(포획 아이콘 + 이름 + CP)이 데이터 박스 오른쪽 한계를 넘으면 글자를 줄임(보이는 상태에서 재야 하므로 hidden 해제 뒤)
-    if (!battlePreviewActive) fitBattleName(monsterNameEl, monsterInfoText, CATCH_NAME_ROW_RIGHT, [monsterBstEl]);
-}
-
-// shiny 등장 이펙트 재생 타이머(연속으로 shiny가 나올 때 이전 재생을 안전하게 정리하기 위해 필요)
-let shinyAnimTimerId = null;
-function stopShinyAnimation() {
-    if (shinyAnimTimerId !== null) {
-        clearInterval(shinyAnimTimerId);
-        shinyAnimTimerId = null;
-    }
+    if (!battlePreviewActive) fitBattleName(monsterNameEl, monsterInfoText, FOE_NAME_ROW_RIGHT, [monsterBstEl]);
 }
 
 // ===================== 폼 아이콘(메가/다이맥스) 공통 로직 =====================
@@ -351,8 +549,8 @@ function getEffectSize(w, h, pixelScale) {
 }
 
 // el을 boxEl 정중앙에 size 크기로 놓고 한 번 재생한 뒤 숨기고 onFinish 호출.
-// effect.offsetY: 중심을 포켓몬 키의 그 비율만큼 세로 이동(-0.5 = 머리 끝). SPRITE_OFFSETS x/y는 이미
-// 상쇄되어 있어 적용하지 않음
+// effect.offsetY: 중심을 포켓몬 키의 그 비율만큼 세로 이동(-0.5 = 머리 끝). 그림 중심은 이미
+// 박스 중심에 맞춰져 있어 따로 보정하지 않음
 function playFrameEffect(el, boxEl, size, bodyHeight, effect, onFinish) {
     // boxEl의 지금 렌더링 위치를 매번 읽음. 가로는 translateX(-50%)라 offsetLeft가 이미 중심(절반 폭을 더하지 말 것),
     // 세로는 offsetTop이 윗변이라 +offsetHeight/2
@@ -383,22 +581,6 @@ function playFrameEffect(el, boxEl, size, bodyHeight, effect, onFinish) {
     }, SHINY_FRAME_INTERVAL_MS);
     return timerId;
 }
-
-// 이로치 등장 이펙트(야생·배틀 상대) — 이로치 평균 크기 × 이 몬스터의 표시 배율
-function playShinyEffect() {
-    stopShinyAnimation(); // 혹시 이전 재생이 아직 진행 중이면 정리 (연속 shiny 대비)
-
-    const m = getFrontSpriteMetrics(currentMonsterId, true) || {};
-    const frameSize = currentMonsterFrameSize || (SHINY_NATIVE_WIDTH / SHINY_FRAME_COUNT);
-    const pixelScale = currentMonsterDisplaySize / frameSize;
-    const h = m.effectH || m.h || frameSize;
-    const size = getEffectSize(m.effectW || m.w || frameSize, h, pixelScale);
-
-    shinyAnimTimerId = playFrameEffect(shinyEffect, monster, size, h * pixelScale, SHINY_EFFECT, () => {
-        shinyAnimTimerId = null;
-    });
-}
-
 
 // ===================== 한국어 조사 =====================
 // 이름 끝 글자의 받침에 맞춰 조사를 하나로 붙임(예: 피카츄는, 리자몽은, 꼬마돌로, 이상해씨를).
@@ -447,11 +629,11 @@ function layoutMessageBreaks(el, text) {
         .forEach(k => { probe.style[k] = cs[k]; });
     probe.style.cssText += `position:absolute;left:0;top:0;visibility:hidden;white-space:pre-line;width:${width}px;padding:0;`;
     el.parentElement.appendChild(probe);
+    // 높이로 판단 — 화면 좌표(getClientRects)로 재면 세로로 든 기기에서 화면이 90도 돌아가 있을 때 틀림
+    const lineHeight = parseFloat(cs.lineHeight);
     const fitsOneLine = (t) => {
         probe.textContent = t;
-        const range = document.createRange();
-        range.selectNodeContents(probe);
-        return new Set([...range.getClientRects()].map(r => Math.round(r.top))).size <= 1;
+        return probe.offsetHeight < lineHeight * 1.5;
     };
 
     const lines = text.split('\n').map(line => {

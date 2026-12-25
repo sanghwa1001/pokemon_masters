@@ -407,6 +407,14 @@ window.mpSha256Hex = function(str) {
 window.mpSeededUniforms = function(seedStr) {
     return mpSha256Words(seedStr).map(x => x / 0x100000000);
 }
+// 두 화면의 배경을 맞추는 씨앗 — 배틀을 처음 열 때 정해서 그 대전이 끝날 때까지 씀(재대결하면 새로 정함).
+// 재접속하면 mpMatchNo가 바뀌므로 다시 계산하지 않고, 돌아온 쪽은 스냅샷에 실려 온 값(arenaSeed)을 씀.
+// 상대가 미리 계산할 수 있으므로 승패에 영향이 없는 것(배경)에만 쓸 것
+let mpArenaSeed = null;
+window.mpMatchSeed = function() {
+    if (!mpArenaSeed) mpArenaSeed = `${window.mp.roomCode}|${mpMatchNo}`;
+    return mpArenaSeed;
+}
 window.mpRandomNonce = function() {
     const a = new Uint32Array(4);
     crypto.getRandomValues(a);
@@ -532,6 +540,7 @@ window.mpNextMatch = function() {
     if (!window.mp.active) return;
     const code = window.mp.roomCode;
     mpMatchNo++;
+    mpArenaSeed = null;
     window.mpInbox = [];
     window.mpWaiters = [];
     mpSubscribeMatchChannel(code);
@@ -621,7 +630,7 @@ window.mpPerformResync = function(snapshot) {
     window.firebaseRemove(getFirebaseRef(`rooms/${code}/rejoin/${mpPeerRole()}`)).catch(() => {});
     window.firebaseSet(getFirebaseRef(`rooms/${code}/resync/${mpPeerRole()}`), { sid, n: mpMatchNo, at: window.firebaseServerTimestamp() })
         .catch(e => console.error('재동기화 응답 실패', e));
-    window.mpSend('snapshot', snapshot);
+    window.mpSend('snapshot', { ...snapshot, arenaSeed: mpArenaSeed });
     if (window.mp.isHost && mpMatchNo >= 2) {
         window.firebaseRemove(getFirebaseRef(`rooms/${code}/match/${mpMatchNo - 2}`)).catch(() => {});
     }
@@ -710,6 +719,7 @@ window.mpTryRejoin = async function(pointer) {
             mpSubscribeMatchChannel(code);
             window.mpWaitFor('snapshot', (data) => {
                 let ok = false;
+                mpArenaSeed = data && typeof data.arenaSeed === 'string' ? data.arenaSeed.slice(0, 64) : null;
                 try { ok = !!(window.mpOnSnapshot && window.mpOnSnapshot(data)); }
                 catch (e) { console.error('재접속 화면 복원 실패', e); }
                 if (!ok && window.mp.active) window.mpLeave();
@@ -729,6 +739,7 @@ window.mpTryRejoin = async function(pointer) {
 function mpStartMatchListeners(code) {
     mpSignalFrozen = null;
     mpMatchNo = 0;
+    mpArenaSeed = null;
     mpSubscribeMatchChannel(code);
     mpWatchPeerPresence(code);
     mpWatchEnd(code);

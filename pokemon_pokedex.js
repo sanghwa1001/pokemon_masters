@@ -14,7 +14,7 @@ const dexOwnedOnlyCheckbox = document.getElementById('dex-owned-only-checkbox');
 const dexCountBarEl     = document.getElementById('dex-count-bar');
 const dexListEl         = document.getElementById('dex-list');
 
-// 배틀 선택 모드(dexPickerMode) 전용 요소 — #dex-modal이 "포켓몬 배틀" 버튼으로 열렸을 때만 씀
+// 설정·도감 초기화·치트 코드 화면과 포획 수 요소
 const dexSettingsEl        = document.getElementById('dex-settings');
 const dexResetBtn          = document.getElementById('dex-reset-btn');
 const dexResetPageEl       = document.getElementById('dex-reset-page');
@@ -197,14 +197,6 @@ function renderDexList() {
         matchesDexSearch(species) && (!(dexOwnedOnly || dexPickerMode) || isSpeciesColored(species))
     );
 
-    if (DEX_SPECIES_ORDER.length === 0) {
-        const empty = document.createElement('div');
-        empty.id = 'dex-empty';
-        empty.textContent = '도감 데이터가 없습니다';
-        dexListEl.appendChild(empty);
-        return;
-    }
-
     if (visibleSpecies.length === 0) {
         const empty = document.createElement('div');
         empty.id = 'dex-empty';
@@ -233,7 +225,7 @@ function renderDexList() {
         // (치트 DexAll) 흑백(grayscale)으로, 실제로(또는 치트 CaughtAll로) 잡은 종은 원래 색으로 표시
         const icon = document.createElement('div');
         icon.className = colored ? 'dex-icon' : (unlocked ? 'dex-icon grayed' : 'dex-icon locked');
-        icon.style.backgroundImage = `url(${capturedIconSrc(repId, 'normal', false)})`;
+        icon.style.backgroundImage = `url(${spriteInfo('icon', repId, false).src})`;
 
         const name = document.createElement('span');
         name.className = 'dex-name';
@@ -285,13 +277,12 @@ function parseDexCellId(cellId) {
 }
 
 // 정보 화면 큰 카드의 애니메이션 — 카테고리(normal/mega/gmax) 폴더를 정확히 찾아야 하고,
-// 정지 이미지 크기 보정(SPRITE_SIZE_REF_SPECIES_*)도 함께 적용해야 크기가 맞음
+// 정지 그림 크기 보정은 computeSpriteLayout()이 함께 처리함
 function renderDexInfoSprite(cellId) {
     stopDexInfoSpriteAnimation();
     const { realId: id, isShiny } = parseDexCellId(cellId);
     const src = frontSpriteSrc(id, isShiny);
 
-    dexInfoSpriteEl.style.backgroundRepeat = 'no-repeat';
     dexInfoSpriteEl.style.backgroundPosition = '0 0';
     dexInfoSpriteEl.style.backgroundImage = `url("${src}")`;
 
@@ -300,20 +291,16 @@ function renderDexInfoSprite(cellId) {
         if (dexInfoSelectedFormId !== cellId) return; // 로딩 중 다른 폼/이로치 상태로 바뀌었으면 무시(경쟁 방지)
 
         // 정보 화면 전용 박스는 항상 140px 정사각형 기준 — 메인 게임과 동일한 SPRITE_REFERENCE_SIZE
-        // 비율로 종족 간 상대적 크기감을 유지함(정지 이미지 크기 보정 포함, computeFrontSpriteLayout 참고)
+        // 비율로 종족 간 상대적 크기감을 유지함(computeSpriteLayout 참고)
         const boxWidth = dexInfoSpriteBox.clientWidth || 140;
-        const layout = computeFrontSpriteLayout(id, isShiny, probe.naturalWidth, probe.naturalHeight, boxWidth);
-        applyFrontSpriteLayout(dexInfoSpriteEl, layout);
-        dexInfoSpriteAnimTimerId = startFilmstrip(dexInfoSpriteEl, layout.displaySize, layout.frameCount);
+        const layout = computeSpriteLayout(spriteInfo('front', id, isShiny), probe.naturalWidth, probe.naturalHeight, boxWidth);
+        applySpriteLayout(dexInfoSpriteEl, layout);
+        dexInfoSpriteAnimTimerId = startFilmstrip(dexInfoSpriteEl, layout.displayW, layout.frameCount);
     };
     probe.src = src;
 }
 
-
-
-
-
-
+// 폼 칸 이름표 — 지정 이름 → '기본' → 접미사 이름표 → '폼 N' 순으로 찾음
 function dexFormShortLabel(id, species, repId) {
     if (DEX_FORM_NAME_OVERRIDES[id]) return DEX_FORM_NAME_OVERRIDES[id];
     if (id === repId) return '기본';
@@ -328,8 +315,6 @@ function dexFormShortLabel(id, species, repId) {
 
     return suffix || '기본'; // 알 수 없는 접미사 패턴에 대한 안전장치
 }
-
-
 
 // 폼 id 자연 정렬 — 숫자 조각을 수치로 비교해 "100-2"가 "100-10"보다 앞에 오게 함
 function naturalIdCompare(a, b) {
@@ -352,7 +337,6 @@ function naturalIdCompare(a, b) {
     return 0;
 }
 
-
 // 이 종의 모든 폼 칸을 그리고 각 폼 뒤에 이로치 가상 칸을 짝지음(정지 아이콘, 안 잡은 건 실루엣).
 // 정렬: DEX_FORM_BUCKET_ORDER 범주 안에서 폼 id 순(DEX_FORM_SORT_OVERRIDE 우선).
 // 이름표는 DEX_FORM_LABEL_FORCED_SPLIT에 있는 폼만 강제 줄바꿈
@@ -360,9 +344,6 @@ function renderDexFormGrid(species, repId) {
     dexInfoFormGridEl.innerHTML = '';
 
     const formIds = Object.keys(POKEMON_DATA).filter(id => POKEMON_DATA[id].species === species);
-
-    // 폼이 있는 한(항상 최소 1개) 그리드를 숨길 일이 없음
-    dexInfoFormGridEl.classList.remove('hidden');
 
     const sortedFormIds = formIds
         .map(id => ({ id, bucket: DEX_FORM_CATEGORY[id] || '기타' }))
@@ -398,7 +379,7 @@ function renderDexFormGrid(species, repId) {
         iconBox.className = 'dex-form-sprite-box';
         const iconEl = document.createElement('div');
         iconEl.className = colored ? 'dex-form-icon' : (unlocked ? 'dex-form-icon grayed' : 'dex-form-icon locked');
-        iconEl.style.backgroundImage = `url(${capturedIconSrc(realFormId, formInfo.category, isShinyCell)})`;
+        iconEl.style.backgroundImage = `url(${spriteInfo('icon', realFormId, isShinyCell).src})`;
         iconBox.appendChild(iconEl);
         cell.appendChild(iconBox);
 
@@ -427,7 +408,7 @@ function renderDexFormGrid(species, repId) {
         // 타입 뱃지 줄 — 이름이 공개된 칸만(못 잡은 "???" 칸은 숨기되 줄 높이는 유지해 칸 높이를 맞춤)
         const typesEl = document.createElement('div');
         typesEl.className = 'dex-form-types type-badges';
-        if (unlocked) renderTypeBadges(typesEl, formInfo.types, TYPE_BADGE_SMALL_HEIGHT);
+        if (unlocked) renderTypeIcons(typesEl, formInfo.types, 'type-badge');
         cell.appendChild(typesEl);
 
         dexInfoFormGridEl.appendChild(cell);
@@ -495,102 +476,39 @@ function openDexInfo(species) {
     const firstOwnedCell = dexPickerMode ? dexInfoFormGridEl.querySelector('.dex-form-cell') : null;
     showDexInfoForm(firstOwnedCell ? firstOwnedCell.dataset.formId : repId); // 처음 열 때는 항상 대표폼부터 보여줌
 
-    dexSettingsEl.classList.add('hidden');
-    dexListEl.classList.add('hidden');
-    dexInfoEl.classList.remove('hidden');
+    showDexView(dexInfoEl);
+}
 
-    // 좌측 상단 자리: 정보 화면에서는 뒤로가기, 설정 버튼은 숨김(목록 화면 전용)
-    dexBackBtn.classList.remove('hidden');
-    dexSettingsBtn.classList.add('hidden');
+// 도감 본문에 번갈아 뜨는 화면들 — 한 번에 하나만 보임
+const DEX_VIEWS = [dexListEl, dexInfoEl, dexSettingsEl, dexResetPageEl, dexCheatPageEl];
 
-    // 검색창/체크박스/포획 수는 목록 화면 전용이라 정보 화면에선 숨김
-    dexSearchInputEl.classList.add('hidden');
-    dexCountBarEl.classList.add('hidden');
+// 도감 본문을 view 하나로 바꿈. 검색창·포획 수 줄·설정(⚙)은 목록 화면 전용이고, 나머지 화면은 같은 자리에 뒤로가기(‹)가 뜸
+function showDexView(view) {
+    if (view !== dexInfoEl) stopDexInfoSpriteAnimation();
+    DEX_VIEWS.forEach(el => el.classList.toggle('hidden', el !== view));
+
+    const isList = view === dexListEl;
+    dexBackBtn.classList.toggle('hidden', isList);
+    [dexSettingsBtn, dexSearchInputEl, dexCountBarEl].forEach(el => el.classList.toggle('hidden', !isList));
 
     updateDexPickerBarVisibility();
 }
 
-// 정보/설정/초기화/치트 화면 → 목록 화면으로 복귀 (좌측 상단은 뒤로가기 → 설정 버튼으로, 헤더는
-// 검색창+포획 수 표시가 다시 보이도록 복귀)
 function showDexList() {
-    stopDexInfoSpriteAnimation();
-    dexInfoEl.classList.add('hidden');
-    dexSettingsEl.classList.add('hidden');
-    dexResetPageEl.classList.add('hidden');
-    dexCheatPageEl.classList.add('hidden');
-    dexListEl.classList.remove('hidden');
-
-    dexBackBtn.classList.add('hidden');
-    dexSettingsBtn.classList.remove('hidden');
-
-    dexSearchInputEl.classList.remove('hidden');
-    dexCountBarEl.classList.remove('hidden');
-
-    updateDexPickerBarVisibility();
+    showDexView(dexListEl);
 }
 
-// ⚙ 설정 화면 — "도감 초기화"/"치트 코드" 버튼 목록, 각각 별도 화면으로 전환
 function showDexSettings() {
-    stopDexInfoSpriteAnimation();
-    dexListEl.classList.add('hidden');
-    dexInfoEl.classList.add('hidden');
-    dexResetPageEl.classList.add('hidden');
-    dexCheatPageEl.classList.add('hidden');
-    dexSettingsEl.classList.remove('hidden');
-
-    dexBackBtn.classList.remove('hidden');
-    dexSettingsBtn.classList.add('hidden');
-
-    // 설정 화면도 검색창/체크박스/포획 수 표시는 필요 없으니 숨김
-    dexSearchInputEl.classList.add('hidden');
-    dexCountBarEl.classList.add('hidden');
-
-    updateDexPickerBarVisibility();
+    showDexView(dexSettingsEl);
 }
 
-// 설정 화면에서 "도감 초기화"를 누르면 전환되는 전용 페이지. 열 때마다 입력창/피드백을 비움
-// (뒤로가기를 눌러 설정 화면으로 돌아가는 것이 사실상 "취소" — 별도 취소 버튼 없음)
-function showDexResetPage() {
-    stopDexInfoSpriteAnimation();
-    dexListEl.classList.add('hidden');
-    dexInfoEl.classList.add('hidden');
-    dexSettingsEl.classList.add('hidden');
-    dexCheatPageEl.classList.add('hidden');
-    dexResetPageEl.classList.remove('hidden');
-
-    dexResetInputEl.value = '';
-    dexResetFeedbackEl.textContent = '';
-    dexResetFeedbackEl.className = '';
-    dexResetInputEl.focus();
-
-    dexBackBtn.classList.remove('hidden');
-    dexSettingsBtn.classList.add('hidden');
-    dexSearchInputEl.classList.add('hidden');
-    dexCountBarEl.classList.add('hidden');
-
-    updateDexPickerBarVisibility();
-}
-
-// 설정 화면에서 "치트 코드"를 누르면 전환되는 전용 페이지. 열 때마다 입력창/피드백을 비움
-function showDexCheatPage() {
-    stopDexInfoSpriteAnimation();
-    dexListEl.classList.add('hidden');
-    dexInfoEl.classList.add('hidden');
-    dexSettingsEl.classList.add('hidden');
-    dexResetPageEl.classList.add('hidden');
-    dexCheatPageEl.classList.remove('hidden');
-
-    dexCheatInputEl.value = '';
-    dexCheatFeedbackEl.textContent = '';
-    dexCheatFeedbackEl.className = '';
-    dexCheatInputEl.focus();
-
-    dexBackBtn.classList.remove('hidden');
-    dexSettingsBtn.classList.add('hidden');
-    dexSearchInputEl.classList.add('hidden');
-    dexCountBarEl.classList.add('hidden');
-
-    updateDexPickerBarVisibility();
+// 코드 입력 페이지(도감 초기화·치트 코드) — 열 때마다 입력창/피드백을 비움. 취소는 뒤로가기(설정 화면으로)
+function showDexCodePage(pageEl, inputEl, feedbackEl) {
+    showDexView(pageEl);
+    inputEl.value = '';
+    feedbackEl.textContent = '';
+    feedbackEl.className = '';
+    inputEl.focus();
 }
 
 // 도감 데이터(species/폼/폼별 이로치 3종 세트)와 치트 코드 상태까지 전부 지우고 목록을
@@ -619,7 +537,7 @@ dexBackBtn.addEventListener('click', () => {
 dexSettingsBtn.addEventListener('click', showDexSettings);
 
 // 도감 초기화 버튼: 전용 페이지로 이동
-dexResetBtn.addEventListener('click', showDexResetPage);
+dexResetBtn.addEventListener('click', () => showDexCodePage(dexResetPageEl, dexResetInputEl, dexResetFeedbackEl));
 
 // 되돌릴 수 없는 동작이라 정확한 코드(대소문자 구분)를 입력해야만 초기화됨
 const DEX_RESET_CONFIRM_CODE = 'DeleteAll';
@@ -645,7 +563,7 @@ dexResetInputEl.addEventListener('keydown', (e) => {
 });
 
 // 치트 코드 버튼: 전용 페이지로 이동
-dexCheatBtn.addEventListener('click', showDexCheatPage);
+dexCheatBtn.addEventListener('click', () => showDexCodePage(dexCheatPageEl, dexCheatInputEl, dexCheatFeedbackEl));
 
 // 치트 코드 적용 — 대소문자를 정확히 구분(trim만 함). 표시용 플래그만 켜고 도감 초기화 때 함께 꺼짐
 function applyDexCheatCode() {
@@ -688,13 +606,7 @@ function applyDexCheatCode() {
     }
 
     dexCheatInputEl.value = '';
-    renderDexList();
-
-    // 정보 화면을 보던 중이었다면(치트를 정보 화면에서 켠 경우) 표시도 바로 갱신
-    if (!dexInfoEl.classList.contains('hidden') && dexInfoCurrentSpecies) {
-        renderDexFormGrid(dexInfoCurrentSpecies, dexRepresentativeId(dexInfoCurrentSpecies));
-        showDexInfoForm(dexInfoSelectedFormId || dexRepresentativeId(dexInfoCurrentSpecies));
-    }
+    renderDexList(); // 치트 화면에 머문 채 목록만 최신화(정보 화면은 열 때마다 새로 그림)
 }
 
 dexCheatApplyBtn.addEventListener('click', applyDexCheatCode);
@@ -708,7 +620,7 @@ function openDexModal() {
     dexSearchQuery = '';
     dexSearchInputEl.value = '';
     dexOwnedOnly = false;
-    if (dexOwnedOnlyCheckbox) dexOwnedOnlyCheckbox.checked = false;
+    dexOwnedOnlyCheckbox.checked = false;
     showDexList(); // 도감을 열 때는 항상 목록 화면부터 시작
     renderDexList();
     dexModal.classList.remove('hidden');
@@ -719,15 +631,12 @@ function openDexModal() {
 function openDexModalNormal() {
     dexPickerMode = false;
     openDexModal();
-    updateDexPickerBarVisibility();
 }
 dexBtn.addEventListener('click', openDexModalNormal);
-if (dexOwnedOnlyCheckbox) {
-    dexOwnedOnlyCheckbox.addEventListener('change', () => {
-        dexOwnedOnly = dexOwnedOnlyCheckbox.checked;
-        renderDexList();
-    });
-}
+dexOwnedOnlyCheckbox.addEventListener('change', () => {
+    dexOwnedOnly = dexOwnedOnlyCheckbox.checked;
+    renderDexList();
+});
 
 dexCloseBtn.addEventListener('click', () => {
     stopDexInfoSpriteAnimation();
@@ -749,12 +658,9 @@ dexCloseBtn.addEventListener('click', () => {
     }
 });
 
-// 검색어가 바뀔 때마다 목록을 다시 그림 — 정보 화면에서 입력하면 목록 화면으로 돌아감
+// 검색어가 바뀔 때마다 목록을 다시 그림(검색창은 목록 화면에서만 보임)
 dexSearchInputEl.addEventListener('input', () => {
     dexSearchQuery = dexSearchInputEl.value;
-    if (!dexInfoEl.classList.contains('hidden')) {
-        showDexList();
-    }
     renderDexList();
 });
 

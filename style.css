@@ -14,47 +14,21 @@
 :root {
     --select-border: #ff4757; /* 선택(강조)된 칸 — 상태 확인 창 칸·도감 폼 칸 공용 */
     --select-bg:     #fff4f4;
-    --monster-size: 288px; /* 몬스터 & shiny 이펙트가 공유하는 크기 */
     --pixel-font: 'PokemonEmeraldPro', 'Malgun Gothic', sans-serif;
-    --container-height: 600px;
+    /* 굵은 글씨 — 이 폰트엔 굵은 버전이 없어 font-weight: bold를 쓰면 숫자 0의 획이 갈라짐. 대신 같은 글자를 0.5px 옆·아래로
+       겹쳐 굵게 함. --bold-outline은 어떤 배경에서도 읽히게 흰 테두리까지 두른 것 */
+    --bold: 0.5px 0 currentColor, 0 0.5px currentColor, 0.5px 0.5px currentColor;
+    --bold-outline: var(--bold), 1.5px 0 #fff, -1px 0 #fff, 0 1.5px #fff, 0 -1px #fff, 1.5px 0.5px #fff, 0.5px 1.5px #fff, -1px 0.5px #fff, 0.5px -1px #fff;
 
-    /* 이름/종족값 표시창 치수 (아래 #monster-info 규칙과 동일하게 유지) */
-    --info-top:    36px; /* 옛 hp_bar 표시창 기준 치수 — 지금은 몬스터 위치(--monster-top)와 --battle-hp-width 계산에만 씀(데이터 박스 자체 위치는 #monster-info 규칙) */
-    --info-width:  calc(var(--monster-size) * 0.8 * 0.9); /* 옛 hp_bar.png 표시 가로 크기 (포켓몬 이미지 가로 크기의 80%에서 다시 90% 축소) */
-    --info-height: calc(var(--info-width) * 247 / 1596); /* 옛 hp_bar.png 원본 비율(1596x247) 유지 */
-    --info-gap:    20px; /* 표시창 하단 ~ 포켓볼 정점 사이 여백 */
-
-    /* 대결 화면 양쪽 hp바/이름표/스프라이트 치수 — 이름표 15px에 맞춰 hp바도 같은 비율(0.9375)로 줄이고,
-       중앙에서 양쪽까지 거리를 30px로 좁혀 상대 이름표가 신호 아이콘·타이머와 겹치지 않게 함 */
-    --battle-hp-width:    calc(var(--info-width) * 0.8 * 0.9375);
-    --battle-hp-height:   calc(var(--battle-hp-width) * 14 / 138); /* overlay_hp_back.png 원본 비율(138x14) */
-    --battle-side-offset: 30px;
-    --battle-name-line:   18px; /* 이름표 줄높이 = 짧은 타입 아이콘 높이(.type-icon-short) — 짝수라 이름표 세로
-                                   가운데가 타이머·신호 아이콘·닫기 버튼 줄(19px)과 정확히 맞음 */
-
-    /* 액션창(action_box.png) 치수 — #action-btns, #capture-message 양쪽에서 공유 */
-    --action-box-width:  340px;
-    --action-box-height: calc(var(--action-box-width) * 791 / 4045); /* action_box.png 원본 비율(4045x791) 유지 */
-
-    /* 포켓볼 치수/점프 높이 (script.js의 BOUNCE_PEAK_OFFSET, #pokeball 크기와 반드시 일치) */
-    --ball-size:          53.33px;
-    --bounce-peak-offset: 125px;
-
-    /* 몬스터 위치는 포켓볼이 튕겨 오르는 정점(중심 + bounce-peak-offset)이
-       표시창 하단에서 info-gap만큼 떨어지도록 역산 */
-    --monster-top: calc(
-        var(--info-top) + var(--info-height) + var(--info-gap)
-        + var(--bounce-peak-offset) + (var(--ball-size) / 2)
-        - (var(--monster-size) / 2)
-    );
-
-    /* 착지 겹침 비율 — 공이 몬스터 박스 아랫변 위로 파고들지 않게 0 */
-    --land-overlap: 0px;
-    --drop-bottom: calc(
-        var(--container-height) - var(--ball-size)
-        - var(--monster-top) - var(--monster-size)
-        + var(--land-overlap)
-    );
+    /* 화면 좌표 — 포케로그의 논리 해상도 320×180(16:9)을 정확히 2배로 키운 640×360.
+       배틀·포획 화면의 px 값은 모두 "포케로그 좌표 × 2" (script.js의 PX, BASE_WIDTH와 같아야 함) */
+    --container-width:  640px;
+    --container-height: 360px;
+    --msg-height:       96px;  /* 액션박스 높이(포케로그 메시지창 48). 안의 글자·간격은 원작(높이 66.5)의 96/66.5배 */
+    --msg-border-x:     25px;  /* 액션박스 그림(action_box.png) 테두리 — 옆 / 위. 안쪽 내용은 모두 이만큼 뺀 흰 바탕이 기준 */
+    --msg-border-top:   4px;
+    --field-fade:       0.4s ease-in; /* 포켓몬·데이터 박스가 나타나고 사라지는 속도(MONSTER_SHRINK_DURATION과 같아야 함) */
+    --monster-size:     280px; /* 원본 140px 프레임 × 2 — 스프라이트가 포케로그와 같은 배율로 보임 */
 }
 
 * {
@@ -83,15 +57,15 @@ html, body {
     font-family: var(--pixel-font);
 }
 
-/* #game-frame: aspect-ratio(370:600)로 비율 고정 — script.js가 이 너비를 읽어 #game-container를 scale()함 */
+/* #game-frame: 포케로그와 같은 16:9로 비율 고정 — script.js가 이 너비를 읽어 #game-container를 scale()함 */
 #game-frame {
     width: 100%;
-    /* body의 15px 패딩을 뺀 크기 안에 370:600 비율로 맞춤 */
-    max-width: calc((100vh - 30px) * 370 / 600);
-    max-width: calc((100dvh - 30px) * 370 / 600);
+    /* body의 15px 패딩을 뺀 크기 안에 16:9로 맞춤 */
+    max-width: calc((100vh - 30px) * 16 / 9);
+    max-width: calc((100dvh - 30px) * 16 / 9);
     max-height: calc(100vh - 30px);
     max-height: calc(100dvh - 30px);
-    aspect-ratio: 370 / 600;
+    aspect-ratio: 16 / 9;
     flex-shrink: 0;
     display: flex;
     align-items: center;
@@ -101,16 +75,15 @@ html, body {
 
 #game-container {
     position: relative;
-    width: 370px; /* 액션창(가장 넓은 요소, 340px) 기준 좌우 여백이 15px(=상하 여백과 동일)가 되도록 조정 */
+    width: var(--container-width);
     height: var(--container-height);
-    box-sizing: border-box; /* border(4px)가 370x600 밖으로 추가되지 않고 안쪽에 포함되도록 (테두리 잘림 방지) */
     flex-shrink: 0; /* #game-frame(flex)의 기본 row 방향 shrink 대상이 되어 가로만 눌리는 것 방지 —
                         크기 조절은 오직 JS transform:scale()로만 처리 */
     background-color: #ffffff;
-    border: 4px solid #333;
-    border-radius: 10px;
+    border-radius: 6px;
     overflow: hidden;
-    box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+    /* 테두리는 그림자로 — border로 두면 안쪽이 640×360보다 작아져 포케로그 좌표와 어긋남 */
+    box-shadow: 0 0 0 4px #333, 0 10px 20px rgba(0,0,0,0.2);
     transform-origin: center center; /* 반응형 스케일링(JS) 시 중앙 기준으로 확대/축소 */
 }
 
@@ -146,8 +119,9 @@ html, body {
 #result-correct { color: #2ed573; }
 #result-wrong { color: #ff4757; }
 
-/* 결과 화면: 다시하기 / 포획한 포켓몬 */
-#result-actions {
+/* 결과 화면의 버튼 줄 — 포획·배틀 공용 */
+#result-actions,
+#battle-result-actions {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -193,15 +167,17 @@ html, body {
 }
 
 #quiz-box {
-    width: 300px;
+    width: 480px;
     padding: 28px 18px 18px;
     text-align: center;
 }
 
-.quiz-close-btn {
+/* 창 모서리의 네모 버튼 공용 — 닫기(×, 오른쪽 위), 도감의 뒤로가기(‹)·설정(⚙, 왼쪽 위. 같은 자리에 둘 중 하나만 보임) */
+.quiz-close-btn,
+.dex-back-btn,
+.dex-settings-btn {
     position: absolute;
     top: 6px;
-    right: 6px;
     width: 26px;
     height: 26px;
     line-height: 20px;
@@ -214,8 +190,24 @@ html, body {
     padding: 0;
 }
 
-.quiz-close-btn:hover {
+.quiz-close-btn { right: 6px; }
+.dex-back-btn,
+.dex-settings-btn { left: 6px; }
+
+.quiz-close-btn:hover,
+.dex-back-btn:hover {
     background-color: #ff6b81;
+}
+
+/* 설정(⚙)만 중립 회색 */
+.dex-settings-btn {
+    line-height: 24px;
+    font-size: 13px;
+    background-color: #6c757d;
+}
+
+.dex-settings-btn:hover {
+    background-color: #7f868d;
 }
 
 /* 포획 게임 화면의 닫기(×) — 타이머·CP(z-index 6)와 같은 층, 위 .quiz-close-btn 자리(오른쪽 위 6px)를 그대로 씀 */
@@ -223,28 +215,40 @@ html, body {
     z-index: 6;
 }
 
-/* 대결 제한시간 카운트다운(battle-turn-timer·dex-wait-timer 공용) — 닫기(×)와 대칭인 좌측 상단,
-   포획 게임 #game-timer 모양에 이름표와 같은 15px. 대기 중일 때만 표시 */
+/* 제한시간·CP 합계 표시(공용 글자 모양) — 배틀·포획은 포케로그의 웨이브·소지금 표시처럼 오른쪽 위(닫기 × 왼쪽)에 위아래로,
+   함께하기 파티 선택은 왼쪽 위에 뒤로가기(‹)가 있어 가운데 위 */
 #battle-turn-timer,
-#dex-wait-timer {
+#dex-wait-timer,
+#game-timer,
+#cp-total {
     position: absolute;
     top: 6px;
-    left: 6px;
     height: 26px;
-    line-height: 26px;
     font-family: var(--pixel-font);
     font-size: 15px;
-    font-weight: bold;
     letter-spacing: 0.5px;
     color: #ff4757;
     white-space: nowrap;
+}
+#battle-turn-timer,
+#game-timer,
+#cp-total {
+    right: 42px;
+    text-shadow: var(--bold-outline); /* 배경 위에 바로 뜨므로 테두리까지 */
+}
+#battle-turn-timer,
+#dex-wait-timer {
+    line-height: 26px;
     z-index: 5;
 }
-
-/* 파티 선택 화면은 왼쪽 위에 뒤로가기(‹)가 뜨므로 타이머는 가로 가운데(높이는 그대로) */
 #dex-wait-timer {
     left: 50%;
     transform: translateX(-50%);
+    text-shadow: var(--bold);
+}
+#cp-total {
+    top: 28px;
+    color: #27ae60;
 }
 
 /* 함께하기 연결 상태 아이콘 — 닫기(×) 바로 아래에 같은 폭(26px), 끊기면 .mp-signal-lost.
@@ -281,17 +285,16 @@ html, body {
 }
 
 #quiz-options {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr)); /* 가로 화면이라 보기 4개를 2×2로 */
     gap: 8px;
     margin-bottom: 12px;
 }
 
+/* 글자 크기·줄높이는 fitOptionButtonText()(pokemon_learning.js)가 지정 */
 .quiz-option-btn {
     font-family: var(--pixel-font);
-    font-size: 16px;
     letter-spacing: 0.5px;
-    line-height: 20px;
     height: 60px;
     padding: 0 10px;
     box-sizing: border-box;
@@ -336,10 +339,10 @@ html, body {
 
 /* 포획한 포켓몬 목록 모달 */
 #captured-box {
-    width: 300px;
+    width: 480px;
     /* 고정 height라 포획한 포켓몬 수가 적어도 창 크기가 줄어들지 않고 항상 같은 크기를 유지함
        (#captured-list가 flex:1로 남는 공간을 채움) */
-    height: 480px;
+    height: 324px;
     padding: 28px 14px 18px;
     text-align: center;
     display: flex;
@@ -355,37 +358,48 @@ html, body {
 
 #captured-list {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
     gap: 8px;
     padding: 0 4px;
 }
 
-/* 목록 한 줄 공용 뼈대(.captured-row/.dex-row/.admin-row) — 서로 다른 부분은 아래에 각자 */
+/* 목록 한 줄 공용 뼈대(.captured-row/.dex-row) — 서로 다른 부분은 아래에 각자 */
 .captured-row,
-.dex-row,
-.admin-row {
+.dex-row {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 6px 8px;
     box-sizing: border-box;
     border: 2px solid #1a1a1a;
     background-color: #f0f0f0;
     text-align: left;
 }
+.captured-row {
+    gap: 10px;
+    padding: 6px 8px;
+}
 
-.captured-icon {
+/* 포켓몬 아이콘 공용(포획 목록·도감 목록·도감 폼 칸) — 가로 2프레임 시트의 첫 프레임만 32px로 */
+.captured-icon,
+.dex-icon,
+.dex-form-icon {
     width: 32px;
-    height: 32px; /* 새 아이콘(32x32, 1:1 비율)에 맞춤 */
-    flex-shrink: 0;
+    height: 32px;
+    background-repeat: no-repeat;
+    background-position: 0 0;
+    background-size: 200% 100%;
     image-rendering: pixelated;
     image-rendering: -moz-crisp-edges;
     image-rendering: crisp-edges;
 }
+.captured-icon,
+.dex-icon { flex-shrink: 0; }
 
-.captured-name {
+.captured-name,
+.dex-name {
     flex: 1;
     font-size: 13px;
     letter-spacing: 0.5px;
@@ -404,71 +418,34 @@ html, body {
 }
 
 #captured-empty {
+    grid-column: 1 / -1;
     font-size: 14px;
     letter-spacing: 0.5px;
     color: #666;
     padding: 20px 0;
 }
 
-/* 배틀 슬롯(최대 3자리) — 선택 모드 도감 안, 실제 앞모습 애니메이션 + 이름 + 타입 */
-#dex-battle-slot-row {
-    flex-shrink: 0;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-    margin-top: 10px;
-    padding: 0 4px;
-}
-
-/* 이름 아래 타입 뱃지 줄만큼 세로로 키운 비율(80×97) — 스프라이트 박스(56px)가 줄어들지 않게 */
-#dex-battle-slot-row .battle-slot {
-    aspect-ratio: 80 / 97;
-}
-
+/* 배틀 슬롯 한 칸 — 선택창·상태 확인 창 공용 모양. 칸 안의 배치는 창마다 따로(#dex-battle-slot-row / #battle-status-box) */
 .battle-slot {
     position: relative;
-    aspect-ratio: 1 / 1;
     box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 2px;
     padding: 4px;
     background-color: #f0f0f0;
     border: 2px solid #1a1a1a;
+    cursor: pointer; /* 선택창은 눌러서 빼기, 상태 확인 창은 눌러서 상성 보기 */
 }
 
-/* 빈 슬롯도 실선 테두리 — 색으로만 구분 */
+/* 빈 슬롯은 색으로만 구분 */
 .battle-slot.empty {
-    border-style: solid;
     border-color: #b8bcc2;
     background-color: #f7f7f7;
     cursor: default;
 }
 
-.battle-slot:not(.empty) {
-    cursor: pointer; /* 채워진 슬롯을 다시 누르면 선택 해제됨 */
-}
-
 .battle-slot-sprite-box {
     position: relative;
     width: 100%;
-    flex: 1;
     min-height: 0;
-}
-
-.battle-slot-sprite {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    image-rendering: pixelated;
-    image-rendering: -moz-crisp-edges;
-    image-rendering: crisp-edges;
-    background-repeat: no-repeat;
-    background-position: 0 0;
-    /* background-image/size/position/transform은 createSlotSpriteController()가 JS로 설정함 */
 }
 
 /* 슬롯·상태 확인 슬롯·도감 폼 칸 좌측 상단의 폼 아이콘(icon_mega/icon_dynamax) — 14px 칸에 픽셀 유지로 축소 */
@@ -498,33 +475,59 @@ html, body {
     background-size: 113.33%;
 }
 
+/* 글자 크기·줄바꿈은 창마다 다름(#dex-battle-slot-row / .battle-status-namerow) */
 .battle-slot-name {
-    width: 100%;
-    flex-shrink: 0;
-    font-size: 10px;
-    line-height: 12px; /* 상태 확인 창·도감 폼 칸 이름과 같은 줄높이 */
-    letter-spacing: 0.2px;
     color: #000;
     text-align: center;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
-/* "랜덤 선택"(왼쪽)과 "결정"(오른쪽) 버튼 줄 — 가운데 정렬 + 고정 gap */
-/* 버튼 텍스트는 "랜덤"/"결정"에서 "랜덤 선택"/"선택 완료"로 변경, 간격은 30px 유지 */
+/* 선택창 슬롯 3칸 — 화면 오른쪽 한 칸을 세로로 3등분(#dex-box.picker-mode 참고).
+   위쪽 10px — 모서리의 ×버튼과 12px 떨어지고, 정보 화면의 폼 칸과 윗선이 맞음 */
+#dex-battle-slot-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 10px;
+}
+
+/* 왼쪽에 앞모습 애니메이션, 오른쪽에 이름·타입 — 이름이 1줄이든 2줄이든 이름·타입 묶음이 칸 가운데에 옴.
+   이름은 옆 목록(.dex-name)과 같은 13px, 타입 그림도 같은 비율(1.3배)로 키움.
+   메가·거다이맥스 아이콘은 목록의 포획 완료 배지와 보이는 크기가 같은 기본값(14px) 그대로 */
+#dex-battle-slot-row .battle-slot {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr);
+    grid-template-rows: 1fr auto auto 1fr;
+}
+#dex-battle-slot-row .battle-slot-sprite-box { grid-row: 1 / 5; }
+#dex-battle-slot-row .battle-slot-name {
+    grid-area: 2 / 2;
+    margin-bottom: 5px;
+    font-size: 13px;
+    line-height: 15px;
+    letter-spacing: 0.3px;
+    word-break: keep-all; /* 긴 이름은 띄어쓰기에서 두 줄로(메가는 renderBattleSlots()가 끊을 자리를 넣음) */
+}
+#dex-battle-slot-row .battle-status-types { grid-area: 3 / 2; height: auto; } /* 줄 높이는 뱃지를 따라감 */
+#dex-battle-slot-row .type-badge { --type-w: 39px; --type-h: 17px; }
+
+/* "랜덤 선택"(왼쪽)과 "선택 완료"(오른쪽) 버튼 줄 */
 #dex-battle-action-row {
     margin-top: 12px;
-    flex-shrink: 0;
     display: flex;
-    flex-direction: row;
     align-items: center;
     justify-content: center;
     gap: 30px;
 }
 
-/* 배틀 뒷모습 프리뷰 — 포획 게임 화면과 같은 배경(#game-container) 위에 뜨는 오버레이.
-   뒷모습은 #pokeball과 동일한 정착 좌표(하단 중앙)에 놓여 "몬스터볼 위치"에 나타나도록 함 */
+/* 함께하기가 중단됐을 때의 긴 안내 문구는 두 줄로 */
+#dex-battle-decide-btn {
+    white-space: normal;
+    word-break: keep-all;
+}
+
+/* 대결 화면의 UI — 전장(#field) 위에 뜸 */
 #battle-preview-screen {
     position: absolute;
     top: 0;
@@ -534,167 +537,74 @@ html, body {
     z-index: 20;
 }
 
-/* 뒷모습 스프라이트 박스 — #monster와 같은 바깥 박스 + 안쪽 레이어 구조(크기·위치는 displayBackSprite()가 지정).
-   가로는 중앙에서 왼쪽으로 --battle-side-offset 고정, top은 JS가 그림 하단이 정보블록 위에 오게 계산 —
-   bottom은 JS 실행 전 첫 페인트용 대체값 */
-#battle-back-sprite-box {
-    position: absolute;
-    bottom: calc(15px + var(--action-box-height) + 15px + var(--battle-hp-height) + 3px + var(--battle-name-line));
-    left: calc(50% - var(--battle-side-offset));
-    transform: translateX(-50%);
-    width: var(--monster-size);
-    height: var(--monster-size);
-    overflow: visible; /* #monster와 같은 이유 — 그림 보정으로 박스 밖에 나가는 부분을 자르지 않음 */
-    transition: opacity 0.4s ease-in; /* 교체 시 상대(#monster)와 동일한 페이드 효과 */
-}
-
-/* 내 데이터 박스(databox_thin.png 260×62, 이름·타입·hp바 통합) — 왼쪽 끝 42px(상대 박스 오른쪽 여백과 대칭),
-   아래쪽은 액션창 위 6px(상대 박스 위 여백 6px과 같음). 이름·아이콘 줄은 박스 위 12px에서 시작해 박스 테두리 아래(y4)와
-   hp바 위(y36)의 가운데(y20)에 오게 함. 박스 안 좌표는 이미지 픽셀 그대로(트랙 x118·y40, 96×6, 글자 시작 x10) */
-#battle-back-info {
-    position: absolute;
-    bottom: calc(15px + var(--action-box-height) + 6px);
-    left: 42px;
-    z-index: 6;
-    width: 260px;
-    height: 62px;
-    background-image: url('images/pokemon/layout/databox_thin.png');
-    background-size: 100% 100%;
+/* 타입 그림 — 글자 뱃지(.type-badge, types.png)와 정사각형 아이콘(.type-icon-short, types_short.png). 둘 다 세로 20줄이고
+   appendTypeIcons()(script.js)가 줄 번호(--type-row)를 정함. 크기를 바꾸려면 쓰는 자리에서 --type-w/--type-h만 바꾸면 됨 */
+.type-badge,
+.type-icon-short {
+    display: inline-block;
+    width: var(--type-w);
+    height: var(--type-h);
     background-repeat: no-repeat;
-    image-rendering: pixelated;
-    transition: opacity 0.4s ease-in; /* 교체 시 상대(#monster-info)와 동일한 페이드 효과 */
-}
-
-/* 상대(#monster-hp-fill)와 같은 방식 — 트랙(96×6px)을 박스 이미지 좌표로 지정. width/background-position은
-   pokemon_battle.js의 hp바 공통 로직(createHpBarController)이 hp 비율에 따라 매번 갱신 — 초기값만 풀피(100%) */
-#battle-back-hp-fill {
-    position: absolute;
-    left: 118px;
-    top: 40px;
-    height: 6px;
-    width: 36.9231%;  /* 96/260 — 초기값(풀피), 이후 JS가 갱신 */
-    background-image: url('images/pokemon/layout/overlay_hp.png');
-    background-repeat: no-repeat;
-    background-size: 96px 24px; /* 색 띠 3개(8px씩)를 원래 크기로, 위 6줄만 보임 */
-    background-position: 0% 0%; /* 초기값(초록), 이후 JS가 갱신 */
-    image-rendering: pixelated;
-}
-
-/* 내 포켓몬 이름/타입 — 박스 안 줄(높이 18px)이 박스 위 12px에서 시작. 가로는 평평한 왼쪽 가장자리(x0)에서 10px 떨어진
-   박스 x10 고정(상대 박스와 같은 여백 10px) — 가장 긴 이름(무한다이맥스 무한다이노)도 오른쪽 한계 안에 들어오는 위치 */
-#battle-back-info-text {
-    position: absolute;
-    bottom: calc(15px + var(--action-box-height) + 6px + 62px - 12px - var(--battle-name-line));
-    left: calc(42px + 10px);
-    z-index: 6;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 5px;
-    white-space: nowrap;
-    font-family: var(--pixel-font);
-    line-height: var(--battle-name-line);
-    transition: opacity 0.4s ease-in; /* 교체 시 상대(#monster-info-text)와 동일한 페이드 효과 */
-}
-
-#battle-back-name {
-    font-size: 15px;
-    font-weight: bold;
-    letter-spacing: 0.5px;
-    color: #000;
-}
-
-/* #monster-sprite와 같은 방식 — displayBackSprite()가 BACK_SPRITE_OFFSETS(x/y)로 그림 중심을 박스 정중앙에 맞춤 */
-#battle-back-sprite {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%); /* 오프셋 정보 로딩 전 기본값 — displayBackSprite()가 매번 다시 지정함 */
-    image-rendering: pixelated;
-    image-rendering: -moz-crisp-edges;
-    image-rendering: crisp-edges;
-    background-repeat: no-repeat;
-    background-position: 0 0;
-}
-
-/* 랭크업/회복 이펙트(내 쪽/상대 쪽) — #battle-back-shiny-effect와 같은 원리. 위치/크기/프레임은 재생
-   시점에 playBattleEffect()가 인라인으로 지정함. z-index 2라 각자 같은 층의 hp바/이름표(z-index 6)보다 아래 */
-#battle-move-effect,
-#battle-foe-move-effect {
-    position: absolute;
-    transform: translate(-50%, -50%);
-    z-index: 2;
-    pointer-events: none;
-    background-repeat: no-repeat;
+    background-size: var(--type-w) calc(var(--type-h) * 20);
+    background-position: 0 calc(var(--type-h) * -1 * var(--type-row, 0));
     image-rendering: pixelated;
     image-rendering: -moz-crisp-edges;
     image-rendering: crisp-edges;
 }
+.type-badge      { --type-w: 30px; --type-h: 13px; background-image: url('images/pokemon/layout/types.png'); }
+.type-icon-short { --type-w: 18px; --type-h: 18px; background-image: url('images/pokemon/layout/types_short.png'); }
 
-/* 내 포켓몬(뒷모습)용 shiny 등장 이펙트 — #shiny-effect(야생용)와 완전히 동일한 원리, 위치만
-   #battle-back-sprite-box 기준으로 재생 시점(playBackShinyEffect)에 JS가 인라인으로 지정함 */
-#battle-back-shiny-effect {
-    position: absolute;
-    transform: translate(-50%, -50%);
-    z-index: 2;
-    pointer-events: none;
-    background-repeat: no-repeat;
-    image-rendering: pixelated;
-    image-rendering: -moz-crisp-edges;
-    image-rendering: crisp-edges;
-}
-
-/* 대결 액션박스 — 포획 게임 액션박스(#control-panel + #action-btns)와 같은 자리·크기 */
-#battle-action-box {
-    position: absolute;
-    bottom: 15px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 10;
-    width: var(--action-box-width);
-    height: var(--action-box-height);
-    background-image: url('images/pokemon/layout/action_box.png');
-    background-size: 100% 100%;
-    background-repeat: no-repeat;
-    image-rendering: pixelated;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-around;
-    padding: 0 10px;
-    box-sizing: border-box;
-}
-
-/* 컨트롤 패널 */
+/* 액션박스(배틀·포획 공용) — 구성·동작은 원작과 같고, 자리와 크기만 화면 아래쪽 메시지창 자리(640×96) */
+#battle-action-box,
 #control-panel {
     position: absolute;
-    bottom: 15px; /* 상단 여백(15px)과 동일하게 맞춤 */
-    left: 50%;
-    transform: translateX(-50%);
+    left: 0;
+    bottom: 0;
     z-index: 10;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
+    width: 100%;
+    height: var(--msg-height);
+}
+/* 창 그림 — action_box.png(512×96). 높이는 원본 그대로이고, 양옆 테두리는 두께를 유지한 채 가운데만 640px로 늘림 */
+#battle-action-box::before,
+#control-panel::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-style: solid;
+    border-color: transparent;
+    border-width: var(--msg-border-top) var(--msg-border-x) 0;
+    border-image: url('images/pokemon/layout/action_box.png') 4 25 0 fill stretch;
+    image-rendering: pixelated;
 }
 
-#action-btns {
-    position: relative;
-    width: var(--action-box-width);
-    height: var(--action-box-height); /* action_box.png 원본 비율(4045x791) 유지 */
-    background-image: url('images/pokemon/layout/action_box.png');
-    background-size: 100% 100%;
-    background-repeat: no-repeat;
-    image-rendering: pixelated;
+/* 액션박스 안의 화면들 — 한 번에 하나만 보임(배틀은 showBattlePanel()). 모두 창 전체를 덮고 위 테두리를 뺀 흰 바탕의 가운데에 놓임 */
+#battle-main-menu,
+#action-btns,
+#battle-move-menu,
+#battle-switch-inline-menu,
+#capture-message,
+#battle-message-box {
+    position: absolute;
+    inset: 0;
     display: flex;
-    flex-direction: row;
     align-items: center;
-    justify-content: space-around;
-    padding: 0 10px;
+    padding: var(--msg-border-top) 32px 0;
     box-sizing: border-box;
 }
+/* 버튼 한 줄(기본 메뉴·포획 메뉴·기술 메뉴) — 가로로 고르게 */
+#battle-main-menu,
+#action-btns,
+#battle-move-menu {
+    justify-content: space-around;
+}
+#battle-action-box .menu-item,
+#control-panel .menu-item {
+    font-size: 23px;
+    line-height: 29px;
+    letter-spacing: 0.7px;
+}
 
-/* 던지기 / 도망가기 — 배경 이미지 위에 글자만 표시 */
+/* 글자만 있는 메뉴 버튼 — 시작·결과·일시정지 화면과 액션박스 공용 */
 .menu-item {
     background: none;
     border: none;
@@ -714,30 +624,20 @@ html, body {
     opacity: 0;
 }
 
-/* 포획 성공 메시지 — 액션창(action-btns) 내부에 겹쳐서 좌측 정렬로 한 글자씩 타이핑.
-   글자 크기·줄 간격·왼쪽 여백·세로 가운데 정렬은 배틀 메시지(#battle-message-box)와 같게 맞춤 */
-#capture-message {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
-    padding: 0 16px;
-    box-sizing: border-box;
+/* 메시지 — 왼쪽 정렬·세로 가운데로 한 글자씩 타이핑(포획 메시지·배틀 메시지 공용) */
+#capture-message,
+#battle-message-box {
+    padding: calc(var(--msg-border-top) + 2px) 40px 0; /* 위 2px은 글꼴이 줄 안에서 살짝 위에 그려지는 만큼 */
     text-align: left;
     white-space: pre-line;
     word-break: keep-all; /* 한글을 단어 중간에서 자르지 않음 — 끊을 자리는 layoutMessageBreaks()(script.js)가 정함 */
     font-family: var(--pixel-font);
-    font-size: 14px;
-    letter-spacing: 0.5px;
-    line-height: 22px;
+    font-size: 20px;
+    letter-spacing: 0.7px;
+    line-height: 32px;
     color: #000;
-    z-index: 8;
-    pointer-events: none;
-    background: none;
+    z-index: 9;
+    pointer-events: none; /* 글자 표시용 — 아래 버튼·닫기(×) 클릭을 가로채지 않게 */
 }
 
 .menu-item:active:not(:disabled) {
@@ -752,79 +652,71 @@ html, body {
 /* 숨김 */
 .hidden { display: none !important; }
 
-/* 몬스터 이름 / 종족값 데이터 박스(databox_thin_foe.png 260×62) — 포획 게임 기본 위치, 배틀은 아래 .battle-hp-style이 가로만 바꿈 */
-#monster-info {
+/* ----- 데이터 박스(상대·야생 #monster-*, 내 포켓몬 #battle-back-*) — 두 진영이 같은 규칙을 쓰고 자리·그림만 다름.
+   가로는 포케로그 정보창 위치(상대 x 10, 나 x 180), 화면 끝·메시지창과의 여백은 포케로그의 절반.
+   그림은 화면 안쪽이 비스듬함(상대 databox_thin_foe.png, 나 databox_thin.png, 260×62).
+   박스 안 좌표는 이미지 픽셀 그대로: hp 트랙은 상대 x118·나 x136, y40, 96×6 / 이름 줄은 상대 x10·나 x32, y12 */
+#monster-info,
+#battle-back-info {
     position: absolute;
-    top: 6px;
-    left: 45px; /* 포획 게임: 데이터 박스 이미지 왼쪽 12px이 투명이라 보이는 그림 기준으로 가로 가운데((362 − 248)/2 − 12) */
     z-index: 6;
     width: 260px;
     height: 62px;
-    background-image: url('images/pokemon/layout/databox_thin_foe.png');
     background-size: 100% 100%;
-    background-position: 0% 0%;
     background-repeat: no-repeat;
     image-rendering: pixelated;
     pointer-events: none;
-    transition: opacity 0.4s ease-in; /* 몬스터(#monster)와 동일한 페이드 속도 */
+    transition: opacity var(--field-fade);
 }
+#monster-info     { left: 20px;  top: 24px;  background-image: url('images/pokemon/layout/databox_thin_foe.png'); }
+#battle-back-info { left: 360px; top: 188px; background-image: url('images/pokemon/layout/databox_thin.png'); }
 
-/* 배틀 화면 상대 데이터 박스 — 포획 게임과 같은 이미지·크기·높이(위 6px)이고 가로만 다름: 오른쪽 끝 320px(닫기 × 왼쪽 끝 330px과
-   10px 간격)이 되도록 왼쪽 60px. 박스 안 좌표는 이미지 픽셀 그대로(트랙 x136·y40, 96×6, 글자 시작 x32) */
-#monster-info.battle-hp-style {
-    left: 60px;
-}
-
-/* 상대 hp 트랙(데이터 박스 이미지의 빈 트랙 x136·y40, 96×6px) — 포획 게임에선 항상 가득 찬 초록(초기값 그대로),
-   배틀에선 width/background-position을 pokemon_battle.js의 hp바 공통 로직(createHpBarController)이 hp 비율에 따라 매번 갱신 */
-#monster-hp-fill {
+/* hp 트랙 — 포획 게임에선 항상 가득 찬 초록(초기값 그대로), 배틀에선 createHpBarController()(pokemon_battle.js)가
+   width/background-position을 갱신 */
+#monster-hp-fill,
+#battle-back-hp-fill {
     position: absolute;
-    left: 136px;
     top: 40px;
     height: 6px;
-    width: 36.9231%;  /* 96/260 — 초기값(풀피), 이후 JS가 갱신 */
+    width: 36.9231%;  /* 96/260 — 초기값(풀피) */
     background-image: url('images/pokemon/layout/overlay_hp.png');
     background-repeat: no-repeat;
-    /* overlay_hp.png(96x24)는 초록/노랑/빨강 8px 띠 3개가 세로로 쌓여있음 — 원래 크기로 두고 background-position만
-       0%/50%/100%로 옮기면 hp 구간별 색(위 6줄)을 그대로 골라 쓸 수 있음 */
-    background-size: 96px 24px;
+    background-size: 96px 24px; /* 초록/노랑/빨강 8px 띠 3개 — position 0%/50%/100%로 고름 */
     background-position: 0% 0%;
     image-rendering: pixelated;
 }
+#monster-hp-fill     { left: 118px; }
+#battle-back-hp-fill { left: 136px; }
 
-/* 이름/종족값 텍스트 — 데이터 박스 안(박스 위 12px = 6 + 12, 박스 x32 → 45 + 32 = 77px). 배틀(.battle-info-style)은 박스가
-   오른쪽에 있어 왼쪽만 92px로 다름. 줄이 한계를 넘으면 pokemon_battle.js fitBattleName이 글자를 줄임 */
-#monster-info-text {
+/* 이름 줄 — 원작처럼 배틀은 "이름 타입아이콘", 포획 게임은 "(포획 완료 아이콘) 이름: CP". 줄이 한계를 넘으면 fitBattleName()이 글자를 줄임 */
+#monster-info-text,
+#battle-back-info-text {
     position: absolute;
-    top: 18px;
-    left: 77px;
     z-index: 6;
     display: flex;
-    flex-direction: row;
     align-items: center;
     gap: 5px;
-    line-height: var(--battle-name-line);
+    line-height: 18px;
     white-space: nowrap;
     font-family: var(--pixel-font);
-    transition: opacity 0.4s ease-in; /* #monster-info와 동일한 페이드 속도 유지 */
+    transition: opacity var(--field-fade);
 }
-
-#monster-name {
+#monster-info-text     { left: 30px;  top: 36px; }
+#battle-back-info-text { left: 392px; top: 200px; }
+#monster-name,
+#monster-bst,
+#battle-back-name {
     font-size: 15px;
-    font-weight: bold;
+    text-shadow: var(--bold);
     letter-spacing: 0.5px;
     color: #000;
 }
+#monster-bst { color: #e67e00; }
+/* 글자와 눈높이가 맞게 1px 위로 */
+#monster-types .type-icon-short,
+#battle-back-types .type-icon-short { transform: translateY(-1px); }
 
-#monster-bst {
-    font-size: 15px;
-    font-weight: bold;
-    letter-spacing: 0.5px;
-    color: #e67e00;
-}
-
-/* 배틀 화면에서 CP 대신 보여주는 타입 뱃지 줄 — 뱃지 크기·위치는 .type-badge와 renderTypeBadges()가 정함.
-   TYPE_BADGE_HEIGHT(script.js)와 이 height는 같아야 함 */
+/* 타입 뱃지 줄 */
 .type-badges {
     display: inline-flex;
     flex-direction: row;
@@ -832,77 +724,19 @@ html, body {
     gap: 3px;
 }
 
-/* 대결 화면 상대 이름표 — 포획 게임과 같은 줄(15px·줄높이 18px·간격 5px)이고 왼쪽만 다름: 가장 긴 이름
-   (무한다이맥스 무한다이노)도 오른쪽 한계 안에 들어오는 박스 x32 = 60 + 32 = 92px에 고정(pokemon_battle.js가 대결 진입/종료 때 토글) */
-#monster-info-text.battle-info-style {
-    left: 92px;
-}
-
-/* 대결 이름표의 짧은 타입 아이콘 — types_short.png(28x560, types.png와 같은 20줄 순서, 정사각형)를
-   18x18로 축소. 개별 위치는 renderShortTypeIcons()(script.js, TYPE_ICON_SHORT_SIZE와 반드시 일치)가 지정 */
-.type-icon-short {
-    display: inline-block;
-    width: 18px;
-    height: 18px;
-    background-image: url('images/pokemon/layout/types_short.png');
-    background-size: 18px 360px; /* 20줄 x 18px */
-    background-repeat: no-repeat;
-    /* 한글 윤곽이 줄 상자에서 약간 위에 그려져 아이콘만 1px 올려 글자 가운데에 맞춤(흐려지지 않게 정수) */
-    transform: translateY(-1px);
-    image-rendering: pixelated;
-    image-rendering: -moz-crisp-edges;
-    image-rendering: crisp-edges;
-}
-
-.type-badge {
-    display: inline-block;
-    width: 48px;
-    height: 21px;
-    background-image: url('images/pokemon/layout/types.png');
-    background-size: 48px 420px; /* 원본 64x560의 절반(32x280)에서 다시 1.5배 */
-    background-repeat: no-repeat;
-    image-rendering: pixelated;
-    image-rendering: -moz-crisp-edges;
-    image-rendering: crisp-edges;
-}
-
-/* 제한시간 타이머 / 포획 CP 합계 — 타이머는 배틀 화면 타이머(#battle-turn-timer)와 같은 자리·모양(왼쪽 위 6px·6px, 15px, 높이 26px),
-   CP 합계는 타이머 10px 아래에 왼쪽을 타이머와 맞춤 */
+/* 포획 게임의 제한시간·CP 합계는 <button>이라 기본 모양을 지움(글자 모양·자리는 위의 #battle-turn-timer와 공용) */
 #game-timer,
 #cp-total {
-    position: absolute;
-    left: 6px;
-    height: 26px;
     display: flex;
     align-items: center;
     z-index: 6;
-    font-family: var(--pixel-font);
-    font-size: 15px;
-    font-weight: bold;
-    letter-spacing: 0.5px;
-    white-space: nowrap;
     cursor: pointer;
-    /* <button> 기본 룩 리셋 */
     border: none;
     background: none;
     margin: 0;
     padding: 0;
     appearance: none;
     -webkit-appearance: none;
-    /* 전역 button{width:100%} 리셋(로그인/로비 등 대형 버튼용)이 새어 들어와 커지는 것 방지 */
-    width: auto;
-}
-
-#game-timer {
-    top: 6px;
-    text-align: left;
-    color: #ff4757;
-}
-
-#cp-total {
-    top: 42px; /* 6 + 26 + 10 */
-    text-align: left;
-    color: #27ae60;
 }
 
 /* <button>이라 :disabled로 비활성 모양을 표시 */
@@ -913,28 +747,55 @@ html, body {
     cursor: not-allowed;
 }
 
-/* 몬스터 — transition은 포획 흡수 방향 전용 (탈출 시엔 JS 인라인으로 덮어씀) */
-#monster {
+/* 전장 — 배경·발판·포켓몬·볼·연출이 모두 이 안에서 같은 좌표(포케로그 좌표 × 2)를 씀. 겹치는 순서는 index.html의 순서 그대로.
+   거다이맥스가 나오면 한꺼번에 줄어듦(--field-zoom은 updateFieldZoom()이 지정. 기준점은 포케로그와 같은 메시지창 윗변 가운데).
+   안의 요소에 z-index를 주면 층이 갈라져 mix-blend-mode가 배경까지 닿지 않으므로 쓰지 말 것 */
+@property --field-zoom { syntax: '<number>'; inherits: true; initial-value: 1; }
+#field {
     position: absolute;
-    top: var(--monster-top);
-    left: 50%;
-    transform: translateX(-50%) scale(1);
-    transform-origin: center center;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    transform: scale(var(--field-zoom));
+    transform-origin: 320px 264px;
+    transition: --field-zoom 0.3s ease-in-out;
+}
+/* 배경은 포케로그처럼 줄어들지 않음 — 빛 효과와 섞이도록 전장 안에 두되, 전장이 줄어든 만큼 되돌림 */
+#arena {
+    position: absolute;
+    inset: 0;
+    transform: scale(calc(1 / var(--field-zoom)));
+    transform-origin: 320px 264px;
+}
+.arena-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    background-repeat: no-repeat;
+    image-rendering: pixelated;
+}
+img.arena-layer { width: 640px; } /* 원본 320px 폭을 2배로 */
+.arena-layer.enemy { left: 40px; } /* 상대 발판은 포케로그처럼 오른쪽으로 20px(×2) 밀려 있음 */
+
+/* 전장의 포켓몬 박스(상대·야생 #monster, 내 포켓몬 #battle-back-sprite-box 공용) — left/top은 placeOnField()(script.js)가
+   자리(FIELD_SPOT)에 맞춰 지정. 크기는 항상 고정이고 포획·탈출 애니메이션은 전부 이 박스 기준(가운데 기준으로 작아졌다 커짐).
+   그림 보정으로 박스 밖에 나가는 종이 있어(두파팡 머리 비행 등) 자르지 않음 — 바깥은 #game-container가 막음.
+   내 포켓몬의 발 부분이 메시지창에 가려지는 것은 포케로그와 같음 */
+#monster,
+#battle-back-sprite-box {
+    position: absolute;
+    transform: translateX(-50%);
     width: var(--monster-size);
-    height: var(--monster-size); /* 바깥 박스는 항상 이 고정 크기 — 포획/탈출 애니메이션은 전부 이 박스 기준 */
-    z-index: 1;
-    transition: opacity 0.4s ease-in, transform 0.4s ease-in;
-    overflow: visible; /* 위치 보정(x/y)으로 안쪽 그림이 박스 밖으로 나가는 종이 있어(두파팡 머리 비행 등) 자르지 않음 — 바깥은 #game-container가 막음 */
+    height: var(--monster-size);
+    transition: opacity var(--field-fade);
 }
 
-/* 배틀 화면 전용 — 상대 포켓몬을 중앙에서 오른쪽으로 고정 오프셋(원본 게임처럼 그림 크기와 무관) */
-#monster.battle-side-right {
-    left: calc(50% + var(--battle-side-offset));
-}
-
-
-/* 그림이 표시되는 안쪽 레이어 — 크기는 displayMonsterSprite()가 지정하고, 이 크기가 곧 프레임 한 칸이라 프레임이 겹쳐 보이지 않음 */
-#monster-sprite {
+/* 움직이는 포켓몬 그림 공용(전장 양쪽·선택창과 상태 확인 창 슬롯·도감 큰 카드) — 그림은 JS가 넣고, 크기는 applySpriteLayout()이
+   지정함. 이 크기가 곧 프레임 한 칸이라 프레임이 겹쳐 보이지 않음 */
+#monster-sprite,
+#battle-back-sprite,
+.battle-slot-sprite,
+#dex-info-sprite {
     position: absolute;
     top: 50%;
     left: 50%;
@@ -944,76 +805,68 @@ html, body {
     image-rendering: crisp-edges;
     background-repeat: no-repeat;
     background-position: 0 0;
-    /* background-image/size/position은 displayMonsterSprite()가 몬스터마다 JS로 설정함 */
 }
 
-/* 포획 흡수 연출: 정점에 있는 몬스터볼 중심으로 이동하며 작아지고 페이드아웃 */
-#monster.captured {
-    opacity: 0;
-    transform: translateX(-50%) translateY(calc(var(--bounce-peak-offset) * -1)) scale(0.05);
-    transition: opacity 0.28s ease-in, transform 0.28s ease-in; /* 포획 흡수 전용 — 기본 0.4s의 70% */
+/* 볼에 드나들 때 물들이는 두 겹(지금 프레임 + 단색 실루엣) — createFieldSprite()(script.js)가 그림.
+   물든 동안(.tinted)만 보이고, 그동안 배경 그림은 감춤 */
+.sprite-plain,
+.sprite-tint {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    visibility: hidden;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
 }
+.tinted > .sprite-plain,
+.tinted > .sprite-tint { visibility: visible; }
+.tinted { background-position: -99999px 0 !important; }
 
-/* 이로치 등장 이펙트 — #monster 밖의 독립 요소. 위치·크기는 재생 때 JS가 #monster의 실제 위치에 맞춰 지정 */
-#shiny-effect {
+/* 전장 연출(양쪽의 이로치 등장, 랭크업/회복) — 위치·크기·프레임은 재생 때 playFrameEffect()(script.js)가 포켓몬에 맞춰 지정 */
+#field-fx {
+    position: absolute;
+    inset: 0;
+}
+#field-fx > * {
     position: absolute;
     transform: translate(-50%, -50%);
-    z-index: 2;
-    pointer-events: none;
     background-repeat: no-repeat;
     image-rendering: pixelated;
     image-rendering: -moz-crisp-edges;
     image-rendering: crisp-edges;
 }
 
-/* 포켓볼 */
+/* 몬스터볼(원본 한 칸 32×64, 그 안의 볼 지름 28px) — 포케로그 볼 지름 12px(×2 = 24px)에 맞춰 24/28로 줄임. 던질 때만 보임.
+   left/top은 볼 중심(그림 한가운데) 좌표이고 pokemon_catch.js가 움직임. 항상 포켓몬 앞(탈출할 때만 뒤) */
 #pokeball {
+    --ball-scale: calc(24 / 28);
     position: absolute;
-    bottom: 90px; /* 액션창(하단 15px, 높이 ~66.5px)과 겹치지 않도록 여유 확보 */
-    left: 50%;
-    transform: translateX(-50%);
-    width: var(--ball-size);
-    height: var(--ball-size);
-    object-fit: contain;
-    z-index: 5;
-    transition: bottom 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); /* script.js THROW_DURATION(400ms)과 반드시 동일하게 유지 */
+    width: calc(32px * var(--ball-scale));
+    height: calc(64px * var(--ball-scale));
+    margin: calc(-32px * var(--ball-scale)) 0 0 calc(-16px * var(--ball-scale));
+    background: url('images/pokemon/pokeball/poke.png') 0 0 / auto 100% no-repeat; /* 여러 칸 중 한 칸만 보임 — 어느 칸인지는 showBall()이 정함 */
     image-rendering: pixelated;
     image-rendering: -moz-crisp-edges;
     image-rendering: crisp-edges;
 }
 
-/* 충돌 후 정점까지 솟아오르는 애니메이션 (forwards: 정점 위치 유지) */
-@keyframes ball-bounce {
-    0%   { transform: translateX(-50%) translateY(0); }
-    100% { transform: translateX(-50%) translateY(calc(var(--bounce-peak-offset) * -1)); }
+/* 잡혔을 때의 별(pb_particles.png 80×8 중 x 28의 8×8) — pokemon_catch.js가 조각을 넣고 뺌 */
+#ball-fx {
+    position: absolute;
+    inset: 0;
 }
-
-#pokeball.bouncing {
-    animation: ball-bounce 0.525s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-}
-
-/* 낙하 후 착지 위치 */
-.dropped {
-    bottom: var(--drop-bottom) !important;
-    transition: bottom 0.28s cubic-bezier(0.6, 0.05, 1, 0.5) !important;
-}
-
-/* 착지 바운스 애니메이션 */
-@keyframes ball-land {
-    0%   { transform: translateX(-50%) translateY(0)     scale(1,    1   ); }
-    25%  { transform: translateX(-50%) translateY(0)     scale(1.25, 0.75); }
-    55%  { transform: translateX(-50%) translateY(-12px) scale(0.95, 1.05); }
-    80%  { transform: translateX(-50%) translateY(0)     scale(1.05, 0.95); }
-    100% { transform: translateX(-50%) translateY(0)     scale(1,    1   ); }
-}
-
-#pokeball.landing {
-    animation: ball-land 0.28s ease-out;
+#ball-fx span {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    background: url('images/pokemon/pokeball/pb_particles.png') -56px 0 / 160px 16px no-repeat;
+    image-rendering: pixelated;
 }
 
 /* =====================================================
-   📖 포켓몬 도감 — 게임 화면 전체(안쪽 362×592)를 채우는 전체 화면. 어두운 배경 없이 흰 바탕이고
-   테두리는 #game-container의 것을 씀(icon_own.png는 포획 완료 배지에 씀)
+   📖 포켓몬 도감 — 게임 화면 전체(640×360)를 채우는 전체 화면. 어두운 배경 없이 흰 바탕이고
+   테두리는 #game-container의 것을 씀
    ===================================================== */
 #dex-modal {
     position: absolute;
@@ -1026,6 +879,7 @@ html, body {
 }
 
 #dex-box {
+    --dex-col: 196px; /* 세 칸 중 한 칸의 폭 */
     position: relative;
     box-sizing: border-box;
     width: 100%;
@@ -1038,7 +892,7 @@ html, body {
     flex-direction: column;
 }
 
-/* 도감 본문 래퍼 — 남는 높이를 채움(선택 모드의 슬롯 바·버튼 줄은 이 아래에 붙고 그만큼 본문이 줄어듦).
+/* 도감 본문 래퍼 — 남는 높이를 채움(선택 모드에서는 슬롯·버튼이 오른쪽 한 칸을 씀).
    min-height 0이 있어야 목록(#dex-list)이 박스 밖으로 밀리지 않고 안에서 스크롤됨.
    position static이라 모서리 버튼들은 계속 #dex-box 기준으로 배치됨 */
 #dex-core {
@@ -1048,23 +902,30 @@ html, body {
     flex-direction: column;
 }
 
-/* 선택 모드에서 마지막 버튼 줄 아래 여백을 위쪽 간격(12px)과 맞춤 */
+/* 도감과 선택창은 화면을 같은 폭(--dex-col)의 3칸으로 나눔(칸 사이 8px) — 도감은 3칸 모두 목록, 선택 모드는 2칸이 도감,
+   오른쪽 1칸이 슬롯·버튼. 그래서 목록 칸·큰 카드·폼 칸의 크기가 두 창에서 같음 */
 #dex-box.picker-mode {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--dex-col);
+    grid-template-rows: minmax(0, 1fr) auto;
+    column-gap: 4px; /* + 도감 본문의 좌우 여백 4px = 8px */
+    padding-right: 18px;
     padding-bottom: 12px;
 }
+#dex-box.picker-mode #dex-core { grid-row: 1 / 3; }
+#dex-box.picker-mode #dex-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 /* 검색창 한 줄 — 모서리 버튼과 겹치지 않게 좌우 20px 여백 */
-#dex-header,
-.list-panel-header {
+#dex-header {
     flex-shrink: 0;
     display: flex;
     padding: 0 20px;
     margin-bottom: 10px;
 }
 
-/* 이름 또는 도감번호로 목록을 실시간으로 좁혀주는 검색창 — 포획 목록의 담백한 흰/회색 톤에
-   맞춰 채색하고, 헤더 폭 전체를 차지해 중앙에 충분히 크게 배치됨 */
-.dex-search-input {
+/* 알약형 글자 입력창 공용 — 도감 검색창(이름·번호로 목록을 바로 좁힘)과 코드 입력창 */
+.dex-search-input,
+.dex-cheat-input {
     flex: 1;
     min-width: 0;
     height: 30px;
@@ -1080,17 +941,20 @@ html, body {
     outline: none;
 }
 
-.dex-search-input::placeholder {
+.dex-search-input::placeholder,
+.dex-cheat-input::placeholder {
     color: #9aa0a8;
 }
 
-.dex-search-input:focus {
+.dex-search-input:focus,
+.dex-cheat-input:focus {
     background-color: #ffffff;
     box-shadow: 0 0 0 2px rgba(26, 26, 26, 0.15);
 }
 
-/* 검색과 무관하게 항상 "전체 포획 진행도"를 보여주는 카운트 표시 (#captured-title처럼
-   심플하게 가운데 정렬된 텍스트 한 줄로 처리) */
+/* 치트 코드·도감 초기화·초대 코드 입력창은 높이만 다름 */
+.dex-cheat-input { height: 34px; }
+
 /* 좌측: 포획한 것만 보기 체크박스 / 우측: 진행도 숫자("1 / 1025") — 도감 칸(.dex-row)의
    좌우 폭에 맞춰 양 끝 정렬함(검색과 무관하게 항상 전체 기준 숫자를 보여줌) */
 #dex-count-bar {
@@ -1138,24 +1002,25 @@ html, body {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-content: start;
     gap: 8px;
     padding: 0 4px;
 }
 
 .dex-row {
     position: relative;
+    gap: 4px;         /* 가장 긴 이름(여섯 글자)까지 잘리지 않는 간격 */
+    padding: 6px 5px;
     cursor: pointer; /* 포획 여부와 무관하게 눌러서 정보 화면으로 이동 가능 (미포획 종은 "???" + 실루엣으로 표시됨) */
 }
 
-.dex-row:hover,
-.admin-row.clickable:hover {
+.dex-row:hover {
     background-color: #e6e6e6;
 }
 
-.dex-row:active,
-.admin-row.clickable:active {
+.dex-row:active {
     transform: translate(1px, 1px);
 }
 
@@ -1167,38 +1032,20 @@ html, body {
     color: #888;
 }
 
-.dex-icon {
-    flex-shrink: 0;
-    width: 32px;
-    height: 32px; /* .captured-icon과 동일 크기 */
-    background-repeat: no-repeat;
-    background-position: 0 0;
-    background-size: 200% 100%; /* 아이콘 스프라이트시트 2프레임 중 첫 프레임만 사용 */
-    image-rendering: pixelated;
-    image-rendering: -moz-crisp-edges;
-    image-rendering: crisp-edges;
-}
-
-/* 안 잡은 항목 — 아이콘을 검은 실루엣으로(형태만 드러남) */
-.dex-icon.locked {
+/* 안 잡은 항목 — 목록 아이콘·폼 아이콘·큰 카드를 검은 실루엣으로(형태만 드러남) */
+.dex-icon.locked,
+.dex-form-icon.locked,
+#dex-info-sprite.locked {
     filter: brightness(0);
     opacity: 0.55;
 }
 
 /* 치트 코드(DexAll)로 언락되었지만(이름은 공개) 실제로 잡은 적은 없는 상태 — 검은 실루엣과
    달리 형태/무늬가 흑백으로는 그대로 보이되 색 정보만 빠져서, 실제 포획(컬러)과 확실히 구분됨 */
-.dex-icon.grayed {
+.dex-icon.grayed,
+.dex-form-icon.grayed,
+#dex-info-sprite.grayed {
     filter: grayscale(100%);
-}
-
-.dex-name {
-    flex: 1;
-    font-size: 13px;
-    letter-spacing: 0.5px;
-    color: #000;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 .dex-row.locked .dex-name {
@@ -1221,54 +1068,12 @@ html, body {
 }
 
 #dex-empty {
+    grid-column: 1 / -1;
     font-size: 13px;
     letter-spacing: 0.5px;
     color: #666;
     text-align: center;
     padding: 20px 0;
-}
-
-/* 도감 '‹' 뒤로가기 — 닫기(×)와 같은 스타일로 왼쪽 위 모서리 */
-.dex-back-btn {
-    position: absolute;
-    top: 6px;
-    left: 6px;
-    width: 26px;
-    height: 26px;
-    line-height: 20px;
-    border: 2px solid #1a1a1a;
-    background-color: #ff4757;
-    color: #fff;
-    font-family: var(--pixel-font);
-    font-size: 16px;
-    cursor: pointer;
-    padding: 0;
-}
-
-.dex-back-btn:hover {
-    background-color: #ff6b81;
-}
-
-/* 도감 '⚙' 설정 — 뒤로가기와 같은 자리(항상 둘 중 하나만 보임), 중립 회색 */
-.dex-settings-btn {
-    position: absolute;
-    top: 6px;
-    left: 6px;
-    width: 26px;
-    height: 26px;
-    line-height: 24px;
-    border: 2px solid #1a1a1a;
-    background-color: #6c757d;
-    color: #fff;
-    font-family: var(--pixel-font);
-    font-size: 13px;
-    cursor: pointer;
-    padding: 0;
-    text-align: center;
-}
-
-.dex-settings-btn:hover {
-    background-color: #7f868d;
 }
 
 /* =====================================================
@@ -1286,13 +1091,19 @@ html, body {
     gap: 10px;
 }
 
+/* 창 제목 공용 — 도감 설정 화면들·함께하기 창 */
+#dex-settings-title,
+#dex-reset-page-title,
+#dex-cheat-page-title,
+.mp-title {
+    font-size: 14px;
+    text-shadow: var(--bold);
+    letter-spacing: 0.5px;
+    color: #000;
+}
 #dex-settings-title,
 #dex-reset-page-title,
 #dex-cheat-page-title {
-    font-size: 14px;
-    font-weight: bold;
-    letter-spacing: 0.5px;
-    color: #000;
     text-align: center;
     margin-bottom: 2px;
 }
@@ -1334,16 +1145,6 @@ html, body {
     background-color: #ff6b81;
 }
 
-/* 엑셀로 일괄 등록 — 삭제하기(.dex-danger)와 같은 모양에 퀴즈 정답 버튼(.quiz-option-btn.correct)과 같은 초록 */
-.dex-settings-action-btn.dex-positive {
-    background-color: #2ed573;
-    color: #fff;
-}
-
-.dex-settings-action-btn.dex-positive:hover:not(:disabled) {
-    background-color: #7bed9f;
-}
-
 /* 치트 코드·도감 초기화 입력 행 공용 — 알약형 입력창 + 버튼 한 줄 */
 #dex-cheat-row,
 #dex-reset-row,
@@ -1351,57 +1152,6 @@ html, body {
     display: flex;
     gap: 8px;
     align-items: center;
-}
-
-/* 모달 안 입력 폼(관리자·초대 코드 창) — 도감 설정 화면과 같은 규칙, 줄 간격 10px */
-.form-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-}
-
-.dex-cheat-input.form-full {
-    flex: none;
-    width: 100%;
-}
-
-/* 여러 줄 입력 상자(학생 등록) — 입력칸과 같은 테두리·배경·글꼴에 높이만 rows로 늘림.
-   .has-error: 등록 후 남은 형식 오류 줄(결과 문구 .field-feedback.error와 같은 빨강) */
-.dex-cheat-input.form-textarea {
-    height: auto;
-    padding: 8px 12px;
-    line-height: 1.5;
-    resize: none;
-    tab-size: 4;
-}
-
-.dex-cheat-input.form-textarea.has-error {
-    color: #b8281f;
-}
-
-.dex-cheat-input {
-    flex: 1;
-    min-width: 0;
-    height: 34px;
-    box-sizing: border-box;
-    padding: 0 12px;
-    border: 2px solid #1a1a1a;
-    border-radius: 15px;
-    background-color: #f7f7f7;
-    font-family: var(--pixel-font);
-    font-size: 13px;
-    letter-spacing: 0.3px;
-    color: #000;
-    outline: none;
-}
-
-.dex-cheat-input::placeholder {
-    color: #9aa0a8;
-}
-
-.dex-cheat-input:focus {
-    background-color: #ffffff;
-    box-shadow: 0 0 0 2px rgba(26, 26, 26, 0.15);
 }
 
 /* 입력창 옆 버튼 — 입력창과 같은 15px 둥근 모서리 */
@@ -1413,31 +1163,8 @@ html, body {
     border-radius: 15px;
 }
 
-#dex-cheat-feedback,
-#dex-reset-feedback,
-.admin-delete-feedback {
-    min-height: 14px;
-    font-size: 11px;
-    letter-spacing: 0.3px;
-    text-align: center;
-    word-break: keep-all; /* 줄바꿈이 필요할 때 글자 단위가 아니라 띄어쓰기 기준 의미단위로 넘어가게 함 */
-    overflow-wrap: break-word;
-}
-
-#dex-cheat-feedback.success,
-#dex-reset-feedback.success,
-.admin-delete-feedback.success {
-    color: #2ed573;
-}
-
-#dex-cheat-feedback.error,
-#dex-reset-feedback.error,
-.admin-delete-feedback.error {
-    color: #b8281f;
-}
-
 /* =====================================================
-   📄 포켓몬 정보 화면 (도감 목록에서 포획한 종을 누르면 #dex-list 대신 표시됨)
+   📄 포켓몬 정보 화면 (도감 목록에서 종을 누르면 포획 여부와 무관하게 #dex-list 대신 표시됨)
    ===================================================== */
 /* 큰 카드는 고정하고 폼 그리드만 스크롤 — min-height:0으로 그리드가 남은 공간 안에서만 늘어남 */
 #dex-info {
@@ -1445,10 +1172,12 @@ html, body {
     min-height: 0;
     box-sizing: border-box;
     padding: 0 4px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
+    /* 가로 화면: 왼쪽 한 칸에 번호·이름·큰 카드 / 나머지에 폼 그리드 */
+    display: grid;
+    grid-template-columns: var(--dex-col) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    justify-items: center;
+    gap: 6px 8px;
 }
 
 /* 스프라이트를 담는 카드 — 목록의 .dex-row와 같은 회색/검정 테두리 톤으로 통일 */
@@ -1458,6 +1187,7 @@ html, body {
     background-color: #f0f0f0;
     border: 2px solid #1a1a1a;
     padding: 14px 0 10px;
+    align-self: start;
     display: flex;
     justify-content: center;
 }
@@ -1466,29 +1196,6 @@ html, body {
     position: relative;
     width: 140px;
     height: 140px;
-}
-
-#dex-info-sprite {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    image-rendering: pixelated;
-    image-rendering: -moz-crisp-edges;
-    image-rendering: crisp-edges;
-    background-repeat: no-repeat;
-    background-position: 0 0;
-    /* background-image/size/position은 renderDexInfoSprite()가 JS로 설정함 */
-}
-
-/* 대표폼을 잡은 적 없으면 큰 카드도 실루엣 */
-#dex-info-sprite.locked {
-    filter: brightness(0);
-    opacity: 0.55;
-}
-
-#dex-info-sprite.grayed {
-    filter: grayscale(100%);
 }
 
 #dex-info-num {
@@ -1505,22 +1212,23 @@ html, body {
 
 #dex-info-name {
     font-size: 18px;
-    font-weight: bold;
+    text-shadow: var(--bold);
     letter-spacing: 0.5px;
     color: #000;
 }
 
 /* =====================================================
-   폼 그리드 — 한 줄에 3칸, 폼마다 뒤에 이로치 칸. 잡은 폼은 컬러, 못 잡은 폼은 실루엣
+   폼 그리드 — 한 줄에 4칸(선택 모드 2칸), 폼마다 뒤에 이로치 칸. 잡은 폼은 컬러, 못 잡은 폼은 실루엣
    ===================================================== */
 #dex-info-form-grid {
     width: 100%;
+    grid-column: 2;
+    grid-row: 1 / 4;
     box-sizing: border-box;
     display: grid;
     /* minmax(0, 1fr) — 1fr은 텍스트 길이만큼 최소폭이 벌어져 칸 폭이 제각각이 됨 */
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
     gap: 8px;
-    margin-top: 4px;
     /* 그리드만 스크롤, align-content:start로 칸이 적어도 위에서부터 채움 */
     flex: 1;
     min-height: 0;
@@ -1543,7 +1251,7 @@ html, body {
                         같은 클릭이 슬롯 등록/해제도 겸함(별도 추가/빼기 버튼 없음) */
 }
 
-/* 지금 위쪽 큰 카드에 표시 중인 폼 강조 표시(미리보기 중 — 슬롯 소속 여부와는 별개 개념) */
+/* 지금 왼쪽 큰 카드에 표시 중인 폼 강조 표시(미리보기 중 — 슬롯 소속 여부와는 별개 개념) */
 .dex-form-cell.selected {
     border-color: var(--select-border);
     background-color: var(--select-bg);
@@ -1551,8 +1259,7 @@ html, body {
 
 /* 배틀 선택 모드에서 이 폼이 지금 배틀 슬롯에 등록되어 있음을 표시하는 체크 배지
    (markDexFormGridPartyCells 참고). .selected(빨간 테두리, 미리보기 중)와 동시에 표시될 수 있음 */
-.dex-form-cell.in-party::after,
-.admin-row.is-current::after {
+.dex-form-cell.in-party::after {
     content: '✓';
     position: absolute;
     top: 2px;
@@ -1567,48 +1274,20 @@ html, body {
     border-radius: 50%;
 }
 
-/* 목록 줄(학습 데이터 선택)의 ✓는 도감 종 칸의 포획 아이콘(.dex-owned-badge)과 같은 자리·크기 —
-   칸 위에 띄우지 않고 줄 맨 끝 요소로 놓아 오른쪽 끝·세로 가운데에 16px로 정렬 */
-.admin-row.is-current::after {
-    position: static;
-    flex-shrink: 0;
-    width: 16px;
-    height: 16px;
-    line-height: 16px;
-    font-size: 11px;
-}
-
 .dex-form-sprite-box {
     position: relative;
     width: 100%;
-    height: 56px; /* 선택창 슬롯의 스프라이트 박스와 같은 높이 */
+    height: 56px; /* 상태 확인 창의 스프라이트 박스와 같은 높이 */
     flex-shrink: 0;
 }
 
-/* 폼 그리드 칸은 전부 가벼운 정지 아이콘(32x32)만 사용함 — 움직이는 애니메이션은 위쪽 큰 카드
-   전용(renderDexInfoSprite). 못 잡은 폼은 목록의 .dex-icon.locked와 동일하게 검은 실루엣 처리 */
+/* 폼 그리드 칸은 전부 가벼운 정지 아이콘(32x32)만 사용함 — 움직이는 애니메이션은 왼쪽 큰 카드
+   전용(renderDexInfoSprite). 크기·실루엣은 위 아이콘 공용 규칙 */
 .dex-form-icon {
     position: absolute;
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    width: 32px;
-    height: 32px;
-    background-repeat: no-repeat;
-    background-position: 0 0;
-    background-size: 200% 100%;
-    image-rendering: pixelated;
-    image-rendering: -moz-crisp-edges;
-    image-rendering: crisp-edges;
-}
-
-.dex-form-icon.locked {
-    filter: brightness(0);
-    opacity: 0.55;
-}
-
-.dex-form-icon.grayed {
-    filter: grayscale(100%);
 }
 
 /* 이름표는 말줄임 없이 최대 3줄(실측 최대 3줄) — keep-all로 띄어쓰기에서만 줄바꿈, 높이를 3줄로 고정해 칸 높이를 맞춤.
@@ -1616,7 +1295,7 @@ html, body {
 .dex-form-name {
     width: 100%;
     font-size: 10px;
-    line-height: 12px; /* 슬롯·상태 확인 창과 같은 줄높이 */
+    line-height: 12px; /* 상태 확인 창 이름과 같은 글자·줄높이 */
     height: 36px;      /* 최대 3줄 */
     letter-spacing: 0.2px;
     color: #000;
@@ -1634,85 +1313,29 @@ html, body {
     color: #9aa0a8;
 }
 
-/* ===================== 3v3 AI 트레이너 배틀 (액션박스 하위 화면들) ===================== */
+/* ===================== 3v3 배틀 — 혼자하기·함께하기 공용 (액션박스 하위 화면들) ===================== */
 
-/* 기본 3버튼(상태 확인/싸운다/포켓몬) 줄 */
-#battle-main-menu {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-around;
-    width: 100%;
-    height: 100%;
-}
-
-/* "싸운다"를 누르면 보이는 기술 버튼 줄 — 교체 이름 버튼 목록도 같은 레이아웃을 씀 */
-#battle-move-menu,
-#battle-switch-inline-menu {
-    position: absolute;
-    top: 0; left: 0; right: 0; bottom: 0;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    z-index: 9;
-    box-sizing: border-box;
-    /* 뒤로가기(‹) 공간 22px을 오른쪽에도 줘서 버튼 목록이 액션박스 정중앙 기준으로 대칭 */
-    padding-left: 22px;  /* 뒤로가기 버튼(‹) 공간 */
-    padding-right: 22px; /* 왼쪽과 대칭 — 버튼 목록이 진짜 가운데 오도록 */
-}
-
-/* left_arrow.png(40x224, 세로 8프레임)를 절반 크기로 — 프레임 전환은 pokemon_battle.js가 함 */
+/* 기술·교체 메뉴의 뒤로가기 화살표(left_arrow.png 12×28, 그중 화살표 12×20) — 원작처럼 액션박스 왼쪽 위.
+   크기는 액션박스 넓이에서 차지하는 비율이 원작(340×66.5 안의 9×14)과 같도록 1.2배. 창 그림 테두리에서
+   위·왼쪽으로 10px씩 띄움. 화살표가 작아 누르는 영역은 34×44로 넓힘 */
 .battle-move-back-btn {
     position: absolute;
-    /* action_box.png의 테두리를 피하고, 가장 왼쪽 프레임(0번) 기준으로 위/좌 간격이 같도록 맞춘 값 */
-    top: 9px;
-    left: 7px;
-    width: 20px;
-    height: 14px;
-    background-color: transparent; /* 버튼 기본 배경(브라우저 기본 회색 상자)이 그대로
-        남아있어서 이미지의 투명 배경이 안 보이던 문제 수정 — 명시적으로 투명 처리함 */
-    background-image: url('images/pokemon/layout/left_arrow.png');
-    background-repeat: no-repeat;
-    background-size: 20px 112px;
-    background-position: 0 0;
-    border: none;
-    outline: none;
-    cursor: pointer;
+    left: var(--msg-border-x);
+    top: calc(var(--msg-border-top) - 2px);
+    z-index: 1;
+    width: 34px;
+    height: 44px;
     padding: 0;
+    border: none;
+    background: url('images/pokemon/layout/left_arrow.png') center / 14.4px 33.6px no-repeat;
+    image-rendering: pixelated;
+    cursor: pointer;
 }
 
-/* 기술 메뉴는 가로로 고르게 배치 */
-#battle-move-list {
-    flex: 1;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-around;
-}
-
-/* 교체 후보(최대 2마리)는 한 줄씩 세로로 — 긴 이름 두 개를 나란히 두면 액션박스를 넘음 */
-#battle-switch-inline-list {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 4px; /* 두 후보 사이 세로 간격 */
-}
-
-
-/* 공격/랭크업/회복 버튼 — .menu-item 그대로, 여기선 가로 배치만 */
-.battle-move-btn,
-.battle-switch-inline-btn {
-    text-align: center;
-}
-
-/* 버튼은 라벨만 흐름에 두고 효과 미리보기는 absolute로 아래에 붙임 — 버튼이 커져 위로 밀리지 않게 */
-.battle-move-btn {
-    position: relative;
-}
-
-/* 공격 버튼 아래 상성 효과 미리보기(10px) — 효과 있음(1배)이면 아이콘 없음 */
+/* 기술 버튼 줄(공격·랭크업·회복) — 버튼은 라벨만 흐름에 두고 상성 미리보기는 absolute로 아래에 붙임 */
+#battle-move-list { display: contents; } /* 세 버튼을 기본 메뉴와 같은 간격으로 */
+.battle-move-btn { position: relative; }
+/* 공격 버튼 아래 상성 미리보기 — 효과 있음(1배)이면 아이콘 없음 */
 .battle-move-eff {
     position: absolute;
     top: 100%;
@@ -1722,70 +1345,42 @@ html, body {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 2px;
-    height: 12px;
-    font-family: var(--pixel-font);
-    font-size: 10px;
-    line-height: 12px;
-    letter-spacing: 0.3px;
+    gap: 3px;
+    height: 17px;
+    font-size: 14px;
+    line-height: 17px;
+    letter-spacing: 0.4px;
     color: #555;
     white-space: nowrap;
 }
 
-/* 교체 이름 버튼(.battle-switch-inline-btn)은 이름 + 타입 아이콘(들)을 가로로 나란히
-   보여줘야 해서 .battle-move-btn과 달리 flex 레이아웃이 필요함 */
+/* 교체 후보(최대 2마리)는 한 줄씩 세로로 가운데 */
+#battle-switch-inline-list {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    padding-top: 1px; /* 글자가 다른 메뉴와 같은 높이에 오도록 */
+}
+
+/* 교체 이름 버튼 — 이름 + 타입 아이콘(들)을 가로로 나란히 */
 .battle-switch-inline-btn {
     display: inline-flex;
     flex-direction: row;
     align-items: center;
-    justify-content: center;
-    gap: 4px;
-    /* 위아래 패딩으로 탭 영역을 28px로 — 세로로 쌓인 두 후보를 모바일에서 구분해 누르게 */
-    padding: 4px 0;
+    gap: 6px;
+    padding: 6px 0; /* 두 이름의 줄 간격 46px = 원작 32px × 96/66.5. 세로로 쌓인 두 후보를 구분해 누르기도 쉬움 */
 }
 
-/* 교체 이름 버튼 옆 작은 타입 아이콘(types_short.png) — 위치는 JS가 TYPE_ICON_INDEX 기준으로 지정 */
-.battle-switch-inline-type-icon {
-    display: inline-block;
-    width: 16px;
-    height: 16px;
-    background-image: url('images/pokemon/layout/types_short.png');
-    background-size: 16px 320px; /* 원본 28x560 -> 16px 폭 기준 320px 높이(20줄 x 16px) */
-    background-repeat: no-repeat;
-    image-rendering: pixelated;
-    image-rendering: -moz-crisp-edges;
-    image-rendering: crisp-edges;
-}
+/* 이름 옆 타입 아이콘은 원작처럼 글자와 같은 크기 */
+.battle-switch-inline-btn .type-icon-short { --type-w: 23px; --type-h: 23px; }
 
-/* 공격 상호작용 중 액션박스가 대화창으로 전환될 때 쓰는 영역 — #capture-message와 동일한
-   패턴(showBattleMessage()가 typeMessage()로 채움). 글자 크기·줄 간격·여백·정렬은 포획 메시지와 같음 */
-#battle-message-box {
-    position: absolute;
-    top: 0; left: 0; right: 0; bottom: 0;
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
-    padding: 0 16px;
-    box-sizing: border-box;
-    text-align: left;
-    white-space: pre-line;
-    word-break: keep-all; /* 한글을 단어 중간에서 자르지 않음 — 끊을 자리는 layoutMessageBreaks()(script.js)가 정함 */
-    font-family: var(--pixel-font);
-    font-size: 14px;
-    letter-spacing: 0.5px;
-    line-height: 22px;
-    color: #000;
-    z-index: 9;
-    background: none;
-    /* 텍스트 표시용 — 없으면 화면을 덮는 이 레이어가 닫기(×)·신호 아이콘 클릭을 가로챔 */
-    pointer-events: none;
-}
-
-/* 상태 확인 오버레이 — 슬롯 칸은 .battle-slot 스타일을 그대로 쓰고, 여기서는 3열 배치와
-   기절/현재 출전 표시만 덧붙임(배경 자체는 위쪽 공용 모달 배경 규칙 참고) */
+/* 상태 확인 오버레이 — 슬롯 칸은 .battle-slot 모양을 그대로 쓰고, 여기서는 3열·칸 안 배치와
+   기절/현재 출전 표시를 정함(배경 자체는 위쪽 공용 모달 배경 규칙 참고) */
 
 #battle-status-box {
-    width: 288px; /* 칸 폭 80px — 선택창 슬롯·도감 폼 칸과 같음 */
+    width: 288px; /* 칸 폭 80px */
     padding: 30px 12px 12px;
     text-align: center;
 }
@@ -1808,11 +1403,6 @@ html, body {
 
 .battle-status-cell {
     min-width: 0;
-}
-
-/* 내/상대 어느 칸이든 눌러서 빨간 칸(.active)을 옮기며 그 포켓몬 입장의 반대편 상성을 볼 수 있음 */
-#battle-status-box .battle-slot:not(.empty) {
-    cursor: pointer;
 }
 
 /* 아직 안 나온 상대 포켓몬 — random.png(2프레임)의 첫 프레임만 32x32로 표시 */
@@ -1847,20 +1437,21 @@ html, body {
     width: 100%;
     min-width: 0;
     flex-shrink: 0;
-    /* 아이콘(12px)이 있을 때/없을 때 줄 높이가 같도록 고정 — 이름 줄(11px)만 있을 땐 줄이 11px, 아이콘이
-       붙으면 12px가 되어 이름이 0.5px 어긋나고 위쪽 스프라이트 박스도 1px 줄어들던 문제 */
+    /* 아이콘(12px)이 있든 없든 줄 높이가 같도록 고정 */
     height: 12px;
 }
 
 .battle-status-namerow .battle-slot-name {
-    width: auto;
-    flex: 0 1 auto;
     min-width: 0;
-    line-height: 12px;
+    font-size: 10px;
+    line-height: 12px; /* 도감 폼 칸 이름과 같은 글자·줄높이 */
+    letter-spacing: 0.2px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
-/* 이름 밑 타입 뱃지 줄 — 상태 확인 창·선택창 슬롯·도감 폼 칸 공용. 배틀 화면과 같은 비율로 30x13,
-   뱃지가 없는 칸도 높이가 같게 줄 높이 고정(높이는 script.js의 TYPE_BADGE_SMALL_HEIGHT와 같아야 함) */
+/* 이름 밑 타입 뱃지 줄 — 상태 확인 창·선택창 슬롯·도감 폼 칸 공용.
+   뱃지가 없는 칸도 높이가 같게 줄 높이 고정 */
 .battle-status-types,
 .dex-form-types {
     display: flex;
@@ -1871,20 +1462,19 @@ html, body {
     height: 13px;
     flex-shrink: 0;
 }
-.battle-status-types .type-badge,
-.dex-form-types .type-badge {
-    width: 30px;
-    height: 13px;
-    background-size: 30px 260px;
-}
 /* 도감 폼 칸은 이름 줄 수가 달라도 타입 줄이 칸 맨 아래에 가지런히 놓이게 */
 .dex-form-types {
     margin-top: auto;
 }
-/* 이름 밑에 타입 줄·체력 막대가 늘어난 만큼 칸을 세로로 키워 스프라이트 박스 높이(56px, 선택창 슬롯과 같음)를 유지함 */
+/* 이름 밑에 타입 줄·체력 막대가 늘어난 만큼 칸을 세로로 키워 스프라이트 박스 높이(56px, 도감 폼 칸과 같음)를 유지함 */
 #battle-status-box .battle-slot {
     aspect-ratio: 10 / 13;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
 }
+#battle-status-box .battle-slot-sprite-box { flex: 1; }
 
 /* 이름 밑 체력 막대 — 전투 화면과 같은 그림(overlay_hp_back.png 틀 + overlay_hp.png 채움)과 같은 색 기준.
    가로는 타입 뱃지 2개 줄(30+2+30=62px)에 맞추고 세로는 그림 비율(138:14)을 따름.
@@ -1950,19 +1540,10 @@ html, body {
     z-index: 31;
 }
 
-/* 포획 게임 결과 화면(#result-actions)과 완전히 동일한 세로 스택 레이아웃 +
-   배경/테두리 없는 순수 텍스트 버튼(.menu-item 기본값 그대로 — 별도 버튼 chrome 없음) */
-#battle-result-actions {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
-}
-
 /* ===================== 함께하기(1:1 대전) — pokemon_multiplayer.js ===================== */
 /* 홈 계열 화면 공통 — 메뉴 개수와 상관없이 로고와 첫 버튼이 같은 자리에 오도록 위에서부터 --home-top 여백 */
 .home-screen {
-    --home-top: 111px;
+    --home-top: 22px;
     position: absolute;
     width: 100%;
     height: 100%;
@@ -1972,7 +1553,7 @@ html, body {
     flex-direction: column;
     justify-content: flex-start;
     align-items: center;
-    gap: 20px;
+    gap: 14px;
     background-color: rgba(255, 255, 255, 0.9);
     z-index: 20;
 }
@@ -1985,20 +1566,12 @@ html, body {
 
 .mp-box {
     width: 300px;
-    /* 좌우 패딩을 도감과 같은 14px로 — 목록 칸 폭이 도감 목록과 같게 */
+    /* 좌우 패딩은 도감과 같은 14px */
     padding: 28px 14px 18px;
     text-align: center;
     display: flex;
     flex-direction: column;
     gap: 12px;
-}
-
-/* 모달 제목 — 도감 설정 화면 제목(#dex-settings-title 등)과 같은 크기·굵기 */
-.mp-title {
-    font-size: 14px;
-    font-weight: bold;
-    letter-spacing: 0.5px;
-    color: #000;
 }
 
 .mp-label {
@@ -2056,8 +1629,6 @@ html, body {
 }
 
 /* 모바일 스크롤 허용 요소 */
-[style*="overflow-y: auto"],
-[style*="overflow: auto"],
 #captured-list,
 #dex-list,
 #dex-settings,
@@ -2069,7 +1640,7 @@ html, body {
 
 /* 게임 로고 — 홈 계열 화면(.home-screen) 전부 같은 크기·같은 자리. 실제 파일 비율(logo.png 2880×1416)을 미리
    잡아 둬서(찌그러짐 없이), 이미지가 늦게 불러와져도 아래 버튼들이 밀려 내려가며 흔들리지 않음.
-   로고 높이는 폭×1416/2880, 로고와 첫 버튼 사이는 48px(= .home-screen의 gap 20px + 아래 margin-bottom 28px, 8px 격자).
+   로고 높이는 폭×1416/2880, 로고와 첫 버튼 사이는 24px(= .home-screen의 gap 14px + 아래 margin-bottom 10px).
    logo.png는 240×118 픽셀 아트를 12배 키운 그림이라 image-rendering: pixelated로 줄여야 가장자리가 번지지 않음 */
 .home-logo {
     width: 85%;
@@ -2077,76 +1648,83 @@ html, body {
     height: auto;
     aspect-ratio: 2880 / 1416;
     flex-shrink: 0;
-    margin-bottom: 28px;
+    margin-bottom: 10px;
     image-rendering: pixelated;
 }
 
-/* =====================================================
-   👤 관리자 화면 — 도감 목록과 같은 룩(각 항목만 검정 2px 테두리 + 옅은 회색 배경)
-   ===================================================== */
-.admin-list {
-    /* mp-box(로그인/계정 생성 창과 동일한 창) 안에 들어가므로 고정폭이 아니라 그 폭에 맞춰 채움 */
-    width: 100%;
-    box-sizing: border-box;
-    max-height: 220px;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 0 4px;
-}
-
-.admin-row {
-    justify-content: space-between;
-    /* 아이콘이 없어도 도감 칸 높이(48px)와 같게 */
-    min-height: 48px;
-}
-
-/* 학습 데이터 선택 목록(학생용)처럼 줄 전체가 클릭 대상일 때 — 도감 칸(.dex-row)과 같은
-   호버/누름 반응은 위 .dex-row:hover/:active 규칙에 이미 같이 묶여있음 */
-.admin-row.clickable {
-    cursor: pointer;
-}
-
-.admin-row-name {
-    flex: 1;
-    min-width: 0;
-    font-size: 13px;
-    letter-spacing: 0.5px;
-    color: #000;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.admin-row-empty {
-    font-size: 13px;
-    letter-spacing: 0.5px;
-    color: #666;
-    text-align: center;
-    padding: 20px 0;
-}
-
-/* 입력 폼 공용 피드백 한 줄 — alert() 대신 이 자리에 결과 표시 */
-.field-feedback {
+/* 입력 폼 공용 피드백 한 줄 — alert() 대신 이 자리에 결과 표시(함께하기·치트 코드·도감 초기화) */
+.field-feedback,
+#dex-cheat-feedback,
+#dex-reset-feedback {
     min-height: 14px;
     font-size: 11px;
     letter-spacing: 0.3px;
     text-align: center;
-    color: #666;
-    word-break: keep-all;
+    word-break: keep-all; /* 띄어쓰기에서만 줄바꿈 */
     overflow-wrap: break-word;
 }
+.field-feedback { color: #666; }
 
-.field-feedback.success { color: #2ed573; }
-.field-feedback.error { color: #b8281f; }
+.field-feedback.success,
+#dex-cheat-feedback.success,
+#dex-reset-feedback.success { color: #2ed573; }
+.field-feedback.error,
+#dex-cheat-feedback.error,
+#dex-reset-feedback.error { color: #b8281f; }
+
+/* #####################################################################
+   여기부터 온라인 버전에만 있는 화면(로그인·관리자·학습 데이터 선택)과 자동 회전.
+   위쪽은 오프라인 버전과 같은 내용이라, 게임 화면을 고칠 때는 두 버전의 위쪽을 똑같이 고치면 됨
+   ##################################################################### */
 
 /* =====================================================
-   🔑 구글 로그인 화면 / 학생 등록·관리(관리자)
+   🔄 자동 회전 — 휴대폰·태블릿을 세로로 들면 화면을 90도 돌려 16:9를 크게 보여줌(기기를 왼쪽으로 눕히면 바로 보임).
+   PC는 창을 세로로 길게 줄여도 돌리지 않음(pointer: coarse = 손가락으로 누르는 기기).
+   #game-frame을 돌려도 clientWidth는 그대로라 script.js의 배율 계산은 바뀌지 않음
    ===================================================== */
-/* 로그인 상태 안내(확인 중/등록되지 않은 계정/로그아웃 안내 등) — 기본 .field-feedback보다 조금 크게 */
+@media (orientation: portrait) and (pointer: coarse) {
+    #game-frame {
+        /* 돌린 뒤 기준: 화면 높이가 게임의 가로, 화면 폭이 게임의 세로 */
+        width: calc(100vh - 30px);
+        width: calc(100dvh - 30px);
+        max-width: calc((100vw - 30px) * 16 / 9);
+        max-height: calc(100vw - 30px);
+        transform: rotate(90deg);
+    }
+
+    /* 돌아간 목록은 손가락을 화면 좌우로 움직여야 넘어가므로 양쪽 방향을 모두 허용 */
+    #captured-list,
+    #dex-list,
+    #dex-settings,
+    #dex-reset-page,
+    #dex-cheat-page,
+    #dex-info-form-grid,
+    .admin-list {
+        touch-action: pan-x pan-y !important;
+    }
+}
+
+/* =====================================================
+   🔑 로그인·시작·관리자 메뉴 — 로고와 버튼 자리는 위 .home-screen 그대로
+   ===================================================== */
+/* 로그아웃 — 나머지 버튼 4개가 오프라인 시작 화면과 같은 자리에 오도록 오른쪽 위 모서리로 뺌 */
+#btn-student-logout {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+}
+
+/* 관리자 메뉴 6개 — 세로로 다 들어가지 않아 두 줄로 */
+.admin-menu {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-items: center;
+    gap: 16px 56px;
+}
+
+/* 로그인 상태 안내(등록되지 않은 계정/로그아웃 안내 등) — 기본 .field-feedback보다 조금 크게 */
 .login-feedback {
-    max-width: 260px;
+    max-width: 520px;
     font-size: 12px;
     line-height: 17px;
 }
@@ -2162,7 +1740,7 @@ html, body {
 
 /* 카카오톡 등 앱 내부 브라우저 안내 */
 .login-notice {
-    max-width: 260px;
+    max-width: 420px;
     font-size: 13px;
     line-height: 19px;
     letter-spacing: 0.3px;
@@ -2171,9 +1749,34 @@ html, body {
     word-break: keep-all;
 }
 
-/* 학생 관리 목록 위 "전체 선택 / N명" 줄 — 도감의 "잡음 / 1025/1025" 줄(#dex-count-bar,
-   #dex-count-text)과 같은 크기·여백. 체크박스와 글자는 .dex-owned-only-label을 그대로 씀 */
+/* =====================================================
+   📋 목록 화면(.list-panel)·등록 화면(.form-panel) — 학생·학습 데이터 관리, 학습 데이터 선택, 학생·학습 데이터 등록.
+   도감과 같은 흰 전체 화면. 두 화면의 아래쪽 버튼과 결과 문구는 같은 자리(버튼 위에서 280px, 문구 324px)
+   ===================================================== */
+.mp-modal.is-full { background-color: #ffffff; }
+
+.mp-box.list-panel,
+.mp-box.form-panel {
+    width: 100%;
+    height: 100%;
+    border: none;
+    border-radius: 0;
+    /* 위쪽 34px — 모서리의 닫기 버튼(top 6 + 26px)과 겹치지 않게(도감과 같음) */
+    padding: 34px 14px 18px;
+    gap: 0;
+}
+
+/* 검색창 한 줄 — 도감(#dex-header)과 같음 */
+.list-panel-header {
+    flex-shrink: 0;
+    display: flex;
+    padding: 0 20px;
+    margin-bottom: 10px;
+}
+
+/* 목록 위 "전체 선택 / N명" 줄 — 도감의 "잡음 / 1025/1025" 줄(#dex-count-bar)과 같은 크기·여백 */
 .admin-count-bar {
+    flex-shrink: 0;
     height: 20px;
     display: flex;
     align-items: center;
@@ -2181,13 +1784,7 @@ html, body {
     gap: 8px;
     padding: 0 4px;
     box-sizing: border-box;
-}
-
-/* 목록 바로 아래 버튼(학생 관리 "삭제하기") — 목록(.admin-list)의 좌우 여백 4px만큼 똑같이 들여서
-   목록 칸(.admin-row)과 가로 폭·좌우 끝이 정확히 맞게 함 */
-.dex-settings-action-btn.admin-list-action {
-    width: calc(100% - 8px);
-    align-self: center;
+    margin-bottom: 12px;
 }
 
 .admin-count-text {
@@ -2198,42 +1795,36 @@ html, body {
     text-align: right;
 }
 
-/* =====================================================
-   📋 목록 창(.list-panel) — 학생 관리 / 학습 데이터 관리 / 학습 데이터 선택. 도감과 같은 구성·수치(도감은 전체 화면, 이쪽은 창)
-   ===================================================== */
-.mp-box.list-panel {
-    height: 480px;
-    padding: 34px 14px 18px;
-    gap: 0; /* .mp-box 기본 간격 대신 도감처럼 요소마다 여백을 따로 줌 */
-}
-
-.list-panel .admin-count-bar {
-    flex-shrink: 0;
-    margin-bottom: 12px;
-}
-
-.list-panel .admin-list {
+/* 도감 목록(#dex-list)과 같은 3칸 */
+.admin-list {
     flex: 1;
     min-height: 0;
-    max-height: none;
+    box-sizing: border-box;
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-content: start;
+    gap: 8px;
+    padding: 0 4px;
 }
 
-.list-panel .admin-list-action {
-    flex-shrink: 0;
-    margin-top: 10px;
-}
-
-.list-panel .admin-delete-feedback {
-    flex-shrink: 0;
-    margin-top: 8px;
-}
-
-/* 목록 칸 두 줄(이름 / 이메일, 데이터 이름 / N문항) — 체크박스는 도감 "잡음" 체크박스
-   (.dex-owned-only-label input)와 같은 크기·색. 누를 수 있는 칸이라 .clickable(도감 칸과 같은 반응) */
-.admin-row-two-line {
+/* 목록 한 칸(이름 / 이메일, 데이터 이름 / N문항) — 도감 칸(.dex-row)과 같은 테두리·바탕·누름 반응 */
+.admin-row {
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+    padding: 6px 8px;
+    box-sizing: border-box;
+    border: 2px solid #1a1a1a;
+    background-color: #f0f0f0;
+    text-align: left;
     user-select: none;
 }
+.admin-row.clickable { cursor: pointer; }
+.admin-row.clickable:hover { background-color: #e6e6e6; }
+.admin-row.clickable:active { transform: translate(1px, 1px); }
 
+/* 도감 "잡음" 체크박스(.dex-owned-only-label input)와 같은 크기·색 */
 .admin-row-check {
     flex-shrink: 0;
     width: 14px;
@@ -2243,21 +1834,25 @@ html, body {
     cursor: pointer;
 }
 
-.admin-row-two-line .admin-row-name {
+.admin-row-name {
+    flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 2px;
+    font-size: 13px;
+    letter-spacing: 0.5px;
+    color: #000;
 }
 
-.admin-row-main {
+.admin-row-main,
+.admin-row-sub {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-
-.admin-row-muted {
-    color: #888;
-}
+.admin-row-sub { font-size: 11px; color: #888; }
+.admin-row-muted { color: #888; }
 
 /* 아직 한 번도 로그인하지 않은 학생 — 이메일 오타를 찾기 쉽도록 이름 옆에 작게 표시 */
 .admin-row-tag {
@@ -2266,11 +1861,83 @@ html, body {
     color: #b8281f;
 }
 
-.admin-row-sub {
-    display: block;
+/* 지금 쓰는 학습 데이터 줄 끝의 ✓ — 도감 파티 선택 배지(.dex-form-cell.in-party)와 같은 모양 */
+.admin-row.is-current::after {
+    content: '✓';
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    line-height: 16px;
     font-size: 11px;
-    color: #888; /* 도감 칸의 번호(.dex-num)와 같은 작은 회색 */
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    text-align: center;
+    color: #fff;
+    background-color: #2e9e44;
+    border-radius: 50%;
 }
+
+.admin-row-empty {
+    grid-column: 1 / -1; /* 3칸을 가로질러 한 줄 */
+    font-size: 13px;
+    letter-spacing: 0.5px;
+    color: #666;
+    text-align: center;
+    padding: 20px 0;
+}
+
+/* 아래쪽 버튼 — 목록 칸과 좌우 끝을 맞춤. 등록 화면은 같은 자리에 두 개를 나란히 */
+.dex-settings-action-btn.admin-list-action,
+.form-panel .form-buttons {
+    flex-shrink: 0;
+    align-self: center;
+    width: calc(100% - 8px);
+    height: 36px;
+    margin-top: 10px;
+}
+.dex-settings-action-btn.admin-list-action { padding: 0; }
+.form-panel .form-buttons { display: flex; gap: 8px; }
+.form-panel .form-buttons .dex-settings-action-btn {
+    flex: 1;
+    width: auto;
+    height: 100%;
+    padding: 0;
+}
+
+/* 엑셀로 일괄 등록 — 삭제하기(.dex-danger)와 같은 모양에 퀴즈 정답 버튼과 같은 초록 */
+.dex-settings-action-btn.dex-positive { background-color: #2ed573; color: #fff; }
+.dex-settings-action-btn.dex-positive:hover:not(:disabled) { background-color: #7bed9f; }
+
+/* 버튼 아래 결과 문구 — 문구가 없을 때도 자리를 비워 둬서 버튼이 움직이지 않음 */
+.list-panel .field-feedback,
+.form-panel .field-feedback {
+    flex-shrink: 0;
+    min-height: 18px;
+    margin-top: 8px;
+    font-size: 12px;
+    line-height: 18px;
+}
+
+/* 등록 화면 제목 — 목록 화면의 검색창(높이 30px)과 같은 자리 */
+.form-panel .mp-title {
+    flex-shrink: 0;
+    height: 30px;
+    line-height: 30px;
+    margin-bottom: 10px;
+    font-size: 16px;
+}
+
+/* 여러 줄 입력 상자 — 목록 칸과 같은 바탕·각진 테두리.
+   .has-error: 등록 후 남은 형식 오류 줄(결과 문구 .field-feedback.error와 같은 빨강) */
+.form-textarea {
+    flex: 1;
+    min-height: 0;
+    align-self: center;
+    width: calc(100% - 8px);
+    height: auto;
+    padding: 8px 12px;
+    border-radius: 0;
+    background-color: #f0f0f0;
+    line-height: 1.5;
+    resize: none;
+    tab-size: 4;
+}
+.form-textarea.has-error { color: #b8281f; }

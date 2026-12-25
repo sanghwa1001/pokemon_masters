@@ -1,6 +1,6 @@
 // ===================== pokemon_catch.js (포켓몬 포획 게임) =====================
 // script.js(공용)/pokemon_pokedex.js/pokemon_learning.js 다음, pokemon_battle.js보다 먼저
-// 로드되어야 함(배틀 프리뷰가 initGame()을 재사용).
+// 로드되어야 함(배틀이 MONSTER_SHRINK_DURATION·getCpMultiplier() 등을 같이 씀).
 
 const startBtn    = document.getElementById('start-btn');
 const throwBtn    = document.getElementById('throw-btn');
@@ -8,12 +8,13 @@ const runawayBtn  = document.getElementById('runaway-btn');
 const chargeBtn   = document.getElementById('charge-btn');
 const startScreen = document.getElementById('start-screen');
 const pokeball    = document.getElementById('pokeball');
+const ballFxEl    = document.getElementById('ball-fx');
 const captureMessageEl = document.getElementById('capture-message');
 const gameTimerEl = document.getElementById('game-timer');
 const cpTotalEl   = document.getElementById('cp-total');
 const gameCloseBtn = document.getElementById('game-close-btn');
 
-// 학습 데이터 업로드 / 시작 화면 요소
+// 결과 화면 요소
 const resultScreen   = document.getElementById('result-screen');
 const resultScoreEl  = document.getElementById('result-score');
 const resultCorrectEl = document.getElementById('result-correct');
@@ -28,33 +29,64 @@ const capturedCloseBtn = document.getElementById('captured-close-btn');
 const pauseModal       = document.getElementById('pause-modal');
 const capturedListEl   = document.getElementById('captured-list');
 
-// 배틀 뒷모습 프리뷰 요소 (선택 화면은 #dex-modal을 재사용 — 아래 도감 모달 요소 참고)
+// 남은 몬스터볼 / 도망치다 개수
 let pokeballCount = 1;
 let runawayCount  = 1;
 
-// 퀴즈 정답/오답 집계 (결과 화면에 표시)
+// 이번 판에서 포획한 포켓몬(잡은 순서대로)
 let capturedList = [];
 
 // 몬스터볼/도망치다 버튼이 애니메이션 진행 중인지 여부 (진행 중엔 개수와 무관하게 비활성화)
 let isAnimating = false;
 
+// 게임을 시작하고 첫 포켓몬의 그림을 기다리는 중이면 그 판의 표시(객체), 아니면 null.
+// 이때도 isAnimating이라 버튼은 잠기지만 닫기(×)는 됨 — 닫으면 null이 되어 뒤늦게 받은 포켓몬이 나타나지 않음
+let pendingStart = null;
+
 // 제한시간이 끝났는지 여부 (끝났어도 진행 중인 몬스터볼 애니메이션은 끝까지 보여준 뒤 결과 화면으로 전환)
 let gameTimeUp = false;
 
-// 상수
-const THROW_DURATION          = 400;  // ms - 던지는 시간 (throw.gif 8프레임×50ms. style.css의 #pokeball.throwing transition-duration과 반드시 함께 변경)
-const BOUNCE_DURATION         = 525;  // ms - 충돌 후 정점까지 걸리는 시간
-const OPEN_DELAY              = 210;  // ms - 충돌 후 open.gif 시작까지 딜레이
-const CAPTURE_ABSORB_DURATION = 280;  // ms - 포획 흡수(.captured) CSS 트랜지션 시간 (도망치다와는 별개)
+// 볼 그림 — 종류마다 PNG 한 장(images/pokemon/pokeball/poke.png). 32×64 칸 9개를 가로로 이어 붙인 것이고 칸 순서는 모든 볼이 같음:
+//   0 닫힘 / 1~7 회전 / 8 열림. 볼 중심은 칸 한가운데
+// 새 종류는 같은 순서로 그린 PNG를 넣고 #pokeball의 background-image만 바꾸면 됨(궤적·크기·연출은 공통)
+const BALL_CELLS = 9;     // 한 장에 든 칸 수
+const BALL_FRAME_MS = 50; // 한 장면을 보여주는 시간
+// 볼 모양마다 차례로 보여줄 장면 — cell: 그림 칸, tilt: 기울기(도, 생략하면 0). 흔들림은 닫힌 그림을 기울임(도트가 깨지지 않음)
+const BALL_FRAMES = {
+    closed: [{ cell: 0 }],
+    throw:  [0, 1, 2, 3, 4, 5, 6, 7].map(cell => ({ cell })), // 다른 모양으로 바뀔 때까지 반복
+    open:   [{ cell: 8 }],
+    shake:  [0, -15, -30, -15, 0, 15, 30, 15, 0].map(tilt => ({ cell: 0, tilt })),
+};
+
+// 포획 연출 설정 — 볼의 경로·시간·색은 전부 여기서만 정함. 거리(px)는 게임창 안쪽 좌표, 시간은 ms.
+// 맞는 곳은 포켓몬 몸 중심(fieldCenter), 흡수·탈출은 볼의 현재 위치를 따라가므로 포켓몬별 값은 필요 없음
+const BALL = {
+    start:  { x: 16 * PX, y: 80 * PX }, // 나타나 날아가기 시작하는 곳(포케로그)
+    topY:   16 * PX,                    // 던진 볼이 솟는 높이(포케로그)이자 튕겨 오르는 한계 — 열린 볼이 화면 위로 잘리지 않음
+    landX:  236 * PX,                   // 떨어지는 가로 위치 = 발판 중앙(포케로그). 맞는 곳은 몸 중심이고, 포물선을 그리며 여기로 옮겨 감
+    landY:  FIELD_SPOT.wild.y - 12 * PX, // 발판에 멈추는 높이(포케로그: 발 위치보다 12 위)
+    rebound: 125,                       // 맞은 뒤 튕겨 오르는 높이
+    escapeHop: 20,                      // 나올 때 제자리를 넘어 튀어 오르는 폭(원작)
+    tint:   '#d52929',                  // 드나드는 포켓몬이 물드는 색
+    monsterScale: 0.05,                 // 볼 안에 들어간 포켓몬 크기
+    star:   { x: 25 * PX, y: 10 * PX }, // 잡혔을 때 별이 튀는 폭·높이(포케로그)
+    time: {
+        throw:   500, // 던지기(포케로그)
+        rebound: 525, // 맞은 뒤 정점까지
+        open:    210, // 맞은 뒤 열리기까지
+        absorb:  280, // 흡수
+        drop:    350, // 첫 낙하(튈 때마다 높이·시간이 절반)
+        shake:   BALL_FRAMES.shake.length * BALL_FRAME_MS, // 흔들림 1회(450)
+        pause:   350, // 착지 뒤, 흔들림 사이, 탈출 전 대기
+        escape:  350, // 탈출
+        star:    500, // 잡혔을 때 별이 튀는 시간
+        lock:    400, // 잡혔을 때 볼이 어두워졌다 돌아오는 시간
+        untint:  250, // 나올 때 물든 색이 빠지는 시간(포케로그)
+        fade:    250, // 나온 뒤 볼이 사라지는 시간이자 그 전 대기(포케로그)
+    },
+};
 const MONSTER_SHRINK_DURATION = 400;  // ms - 몬스터 페이드 시간 — 포획 게임의 도망치다/새 몬스터 등장과 배틀의 교체·등장이 같이 씀
-const BOUNCE_PEAK_OFFSET      = 125; // px - ball-bounce 키프레임 이동거리 (CSS와 동일값 유지)
-const DROP_DURATION           = 280;  // ms - 낙하 transition 시간
-const LAND_DURATION           = 280;  // ms - 착지 바운스 animation 시간
-const LANDED_WAIT             = 350;  // ms - 착지 후 onLanded 호출까지 대기
-const ESCAPE_CALLBACK_WAIT    = 350;  // ms - 탈출 연출 후 콜백까지 대기
-const ESCAPE_SPRING_DURATION  = 350;  // ms - 탈출 후 원래 크기로 복귀하는 스프링 트랜지션
-const SHAKE_DURATION          = 450;  // ms - catch.gif 1회 재생 시간 (catch.gif 9프레임×50ms)
-const SHAKE_PAUSE             = 350;  // ms - 흔들림 사이 또는 탈출 전 대기 시간
 const CAPTURE_CHAR_DELAY      = 42;   // ms - 포획 메시지 한 글자당 타이핑 속도
 const CAPTURE_MESSAGE_WAIT    = 1000; // ms - 메시지 완성 후 다음 몬스터로 넘어가기까지 대기 시간
 
@@ -78,10 +110,6 @@ function getCpMultiplier(category, isShiny) {
     return categoryMult * (isShiny ? SHINY_CP_MULTIPLIER : 1);
 }
 
-// 몬스터볼 open/catch 경로 — 프리로드와 재생에 같은 문자열을 써야 캐시가 재사용됨(쿼리스트링 금지)
-const POKEBALL_OPEN_SRC  = 'images/pokemon/pokeball/open.gif';
-const POKEBALL_CATCH_SRC = 'images/pokemon/pokeball/catch.gif';
-
 const CATCH_PROB_MAX  = 0.9;   // 종족값 최저(normal) 몬스터의 포획 성공률 (지수함수 곡선의 이론적 상한 참고값)
 const CATCH_PROB_MIN  = 0.10;  // 종족값 최고(normal) 몬스터의 포획 성공률 (지수함수 곡선의 이론적 하한 참고값)
 const CATCH_PROB_RARE = 0.10;  // 메가/거다이맥스 전용 고정 포획 성공률 (normal 최고와 동일)
@@ -94,7 +122,7 @@ const CATCH_EXP_C = -0.058095865976901084;
 
 // 현재 라운드 몬스터의 종족값 / 이름 / 번호(id) (포획 확률·실패 모션 결정, 포획 메시지·목록에 사용)
 let currentBst = 0;          // 원본 종족값 (포획 확률/실패 모션 계산 전용)
-let currentEffectiveBst = 0; // 표시/점수 계산용 값 (shiny면 1.5배)
+let currentEffectiveBst = 0; // 표시/점수 계산용 값 (getCpMultiplier()의 메가·거다이맥스·이로치 배율 반영)
 let currentCategory = 'normal'; // 'normal' / 'mega' / 'gmax'
 let currentMonsterName = '';
 let currentMonsterId = '';
@@ -159,6 +187,7 @@ function onTimeUp() {
 
 // 실제로 게임을 종료 상태로 만들고 결과 화면을 표시
 function finishGameToResult() {
+    pendingStart = null;
     isAnimating = true; // 몬스터볼/도망치다/충전하기 버튼 모두 비활성화
     refreshButtons();
     quizModal.classList.add('hidden');
@@ -168,7 +197,7 @@ function finishGameToResult() {
 
     // 포획 성공 처리 도중(onCaptureSuccess) 시간이 끝나 여기로 바로 넘어온 경우,
     // 버튼에 남아있을 수 있는 btn-hidden(투명 처리)을 정리해 다음 게임 시작 시 정상적으로 보이도록 함
-    [throwBtn, runawayBtn, chargeBtn].forEach(b => b.classList.remove('btn-hidden'));
+    setCatchMenuHidden(false);
 
     showResultScreen();
 }
@@ -181,13 +210,13 @@ function showResultScreen() {
 
     // 게임 플레이 요소 숨김
     monster.classList.add('hidden');
-    shinyEffect.classList.add('hidden');
+    foeSprite.stop();
     monsterInfo.classList.add('hidden');
     monsterInfoText.classList.add('hidden');
     gameTimerEl.classList.add('hidden');
     cpTotalEl.classList.add('hidden');
     gameCloseBtn.classList.add('hidden');
-    pokeball.classList.add('hidden');
+    resetPokeball(); // 볼과 함께 몬스터의 물든 색도 지움(#monster는 배틀 화면도 같이 씀)
     controlPanel.classList.add('hidden');
 
     resultScreen.classList.remove('hidden');
@@ -212,8 +241,8 @@ function pickFailType(bst, category) {
     const t = (category === 'mega' || category === 'gmax')
         ? 1
         : getFailTypeProgress(bst);
-    // 해너츠(CP 최저, t=0): 실패1/2/3 = 20/30/50
-    // 아르세우스(CP 최고, t=1): 실패1/2/3 = 50/30/20 (같은 세 숫자를 반대로 배정)
+    // 종족값이 가장 낮은 종(t=0): 실패1/2/3 = 20/30/50
+    // 종족값이 가장 높은 종(t=1): 실패1/2/3 = 50/30/20 (같은 세 숫자를 반대로 배정)
     const w1 = 0.2 + 0.3 * t;  // 20% ~ 50% (무저항 탈출, 어려울수록 ↑)
     const w3 = 0.5 - 0.3 * t;  // 50% ~ 20% (오래 저항, 쉬울수록 ↑)
     const w2 = 1 - w1 - w3;    // 항상 30% (양 끝 값이 같아 기울기가 상쇄됨)
@@ -223,21 +252,8 @@ function pickFailType(bst, category) {
     return 3;
 }
 
-// 카테고리별 스프라이트 폴더 (9세대 확장분은 정지 PNG 스프라이트시트 — script.js의 startFilmstrip 참고)
-const ICON_FOLDER = {
-    normal: { base: 'icon',      shiny: 'icon_shiny' },
-    mega:   { base: 'icon_mega', shiny: 'icon_mega_shiny' },
-    gmax:   { base: 'icon_gmax', shiny: 'icon_gmax_shiny' },
-};
-
-function capturedIconSrc(id, category, isShiny) {
-    const folders = ICON_FOLDER[category] || ICON_FOLDER.normal;
-    const folder = isShiny ? folders.shiny : folders.base;
-    return `${SPRITE9_ROOT}/${folder}/${id}.png`;
-}
-
-// 뒷모습 스프라이트 경로 — 일반은 폼 구분 자료가 없어 기본 폼, 메가/거다이맥스는 정확한 id로
-// 시도하고 없으면 onerror에서 기본 폼으로 폴백
+// 등장 카테고리(일반 97% / 메가 2.5% / 거다이맥스 0.5%)를 먼저 정하고 그 안에서 고름.
+// 일반은 종 먼저 → 폼 순서로 균등 선택해 폼이 많은 종으로 쏠리지 않게 함
 function pickCategory() {
     const r = Math.random();
     if (r < CATEGORY_RATE.gmax) return 'gmax';
@@ -270,17 +286,20 @@ function pickRandomMonster() {
     };
 }
 
-// 포켓볼을 던지기 전 초기 상태로 되돌림
+// 포획 연출을 던지기 전 상태로 되돌림 — 볼은 던질 때만 보이므로 숨기고, 몬스터에 걸린 흡수 상태와 물든 색도 지움
 function resetPokeball() {
-    pokeball.src = 'images/pokemon/pokeball/1.png';
-    pokeball.style.transition = 'none';
-    pokeball.classList.remove('throwing', 'dropped', 'bouncing', 'landing');
-    pokeball.style.bottom = '';
-    void pokeball.offsetHeight;
-    pokeball.style.transition = '';
+    pokeball.classList.add('hidden');
+    [pokeball, monster].flatMap(animationsOf).forEach(a => a.cancel());
+    stopBallLock.forEach(stop => stop());
+    pokeball.style.filter = '';
+    showBall('closed');
+    monster.style.zIndex = '';
+    placeBall(BALL.start);
+    ballFxEl.replaceChildren();
+    foeSprite.untint();
 }
 
-// 몬스터×N / 도망치다×N 버튼 라벨과 활성/비활성 상태를 현재 보유 개수 및 애니메이션 상태에 맞게 갱신
+// 몬스터볼×N / 도망치다×N 버튼 라벨과 활성/비활성 상태를 현재 보유 개수 및 애니메이션 상태에 맞게 갱신
 function refreshButtons() {
     throwBtn.textContent   = `몬스터볼×${pokeballCount}`;
     runawayBtn.textContent = `도망치다×${runawayCount}`;
@@ -292,158 +311,202 @@ function refreshButtons() {
     cpTotalEl.disabled   = isAnimating;
 }
 
-// 게임 초기화. preselected가 있으면(미리 로드한 다음 몬스터) 그대로 씀.
-// onSpriteReady: 스프라이트 크기 계산 뒤 실행 — 배틀 화면이 위치를 hp바에 맞추는 용도
-function initGame(preselected, onSpriteReady) {
+// 메시지가 나오는 동안 버튼 세 개를 자리는 둔 채 투명하게
+function setCatchMenuHidden(hidden) {
+    [throwBtn, runawayBtn, chargeBtn].forEach(b => b.classList.toggle('btn-hidden', hidden));
+}
+
+// 등장 페이드인이 끝난 뒤의 마무리 예약 — 다 나타나기 전에 도망치면 취소함(안 그러면 사라지던 포켓몬이 다시 비침)
+let appearTimerId = null;
+
+// 새 라운드 — 미리 뽑아 그림까지 받아 둔 포켓몬(pickRandomMonster())을 등장시키고 버튼을 풂. 게임 시작과 포획 뒤에 같이 씀
+function initGame(picked) {
     isAnimating = false;
     refreshButtons();
 
-    // 이번 라운드 몬스터 결정 (시작 시엔 새로 랜덤 선택, 포획 후엔 미리 프리로드해둔 몬스터 재사용)
-    const picked = preselected || pickRandomMonster();
-    // 이전 라운드에서 남아있을 수 있는 shiny 이펙트 정리 (재생 중이었다면 타이머도 같이 정지)
-    stopShinyAnimation();
-    shinyEffect.classList.add('hidden');
-    // #shiny-effect는 몬스터 크기에 맞추므로 스프라이트 크기 계산이 끝난 뒤(onReady)에 재생
-    displayMonsterSprite(monster, picked.src, picked.id, () => {
-        // 배틀 화면이 #monster 위치를 먼저 확정해야 이펙트가 정확한 좌표에 그려짐
-        if (onSpriteReady) onSpriteReady(picked);
-        if (picked.isShiny) playShinyEffect();
-    });
+    foeSprite.show(picked.id, picked.isShiny, FIELD_SPOT.wild);
     updateMonsterInfo(picked);
 
     // 몬스터 + hp바를 투명한 상태로 초기화한 뒤, 도망치기와 동일한 페이드인 효과로 나타나게 함
-    monster.classList.remove('captured', 'hidden');
-    monster.style.transition = 'none'; // transform을 되돌릴 때 이동 트랜지션이 재생되지 않게 먼저 끔
-    monster.style.transform  = '';
+    resetPokeball();
+    monster.classList.remove('hidden');
     hideInstantly([monster, monsterInfo, monsterInfoText]);
     monster.style.opacity    = '1';
     monsterInfo.style.opacity    = '1';
     monsterInfoText.style.opacity    = '1';
 
-    setTimeout(() => {
+    appearTimerId = setTimeout(() => {
         monster.style.opacity = '';
         monsterInfo.style.opacity = '';
         monsterInfoText.style.opacity = '';
     }, MONSTER_SHRINK_DURATION);
-
-    // 포켓볼 상태 초기화
-    resetPokeball();
 }
 
-// 몬스터 탈출 연출 — 착지한 공의 실제 중심에서 원래 위치로 커지며 나타남
-function escapeMonster() {
-    const containerRect  = gameContainer.getBoundingClientRect();
-    const monsterRect    = monster.getBoundingClientRect();
-    const ballRect       = pokeball.getBoundingClientRect();
-
-    const monsterCenterY = (monsterRect.top - containerRect.top) + monsterRect.height / 2;
-    const ballCenterY    = (ballRect.top    - containerRect.top) + ballRect.height  / 2;
-    // getBoundingClientRect()는 화면 좌표(스케일 적용됨)라서, transform(로컬 좌표)에 쓰려면
-    // currentScale로 나눠 환산해야 반응형 스케일링 상태에서도 정확한 위치에서 시작함
-    const offsetY = (ballCenterY - monsterCenterY) / currentScale;
-
-    // 공 중심(작고 투명)에서 즉시 시작
-    monster.style.transition = 'none';
-    monster.style.opacity    = '0';
-    monster.style.transform  = `translateX(-50%) translateY(${offsetY}px) scale(0.05)`;
-    monster.classList.remove('captured');
-    void monster.offsetHeight;
-
-    // 원래 위치로 커지며 나타남 (스프링 커브)
-    monster.style.transition = `opacity ${ESCAPE_SPRING_DURATION}ms ease-out, transform ${ESCAPE_SPRING_DURATION}ms cubic-bezier(0.34, 1.56, 0.64, 1)`;
-    monster.style.opacity    = '';
-    monster.style.transform  = '';
+// ===================== 포획 연출 =====================
+// 볼 모양을 바꿈(BALL_FRAMES의 이름) — 바로 첫 장면부터 보이고, 장면이 여럿이면 반복
+let ballTimerId = null;
+function showBall(name) {
+    clearInterval(ballTimerId);
+    const frames = BALL_FRAMES[name];
+    let i = 0;
+    const drawFrame = () => {
+        const { cell, tilt = 0 } = frames[i];
+        pokeball.style.backgroundPosition = `${cell / (BALL_CELLS - 1) * 100}% 0`;
+        pokeball.style.rotate = `${tilt}deg`;
+        i = (i + 1) % frames.length;
+    };
+    drawFrame();
+    ballTimerId = frames.length > 1 ? setInterval(drawFrame, BALL_FRAME_MS) : null;
 }
 
-// 탈출 연출 — open.gif 시작과 동시에 몬스터 탈출, 500ms 후 콜백
-function openAndEscape(callback) {
-    pokeball.src = POKEBALL_OPEN_SRC; // 루프 없는 gif, 마지막 프레임에서 자동 정지. 직전엔 항상 다른 src(리셋된 1.png 등)라 캐시 재사용하며 처음부터 재생됨
-    escapeMonster();
-    setTimeout(() => { if (callback) callback(); }, ESCAPE_CALLBACK_WAIT);
+let ballPos = { ...BALL.start }; // 볼 중심의 현재 위치
+function placeBall(pos) {
+    ballPos = { ...pos };
+    pokeball.style.left = `${pos.x}px`;
+    pokeball.style.top  = `${pos.y}px`;
 }
 
-// 공통 포획 모션 (던지기 → 착지 완료). 착지 후 0.5초 대기 후 onLanded() 호출
-function runCapture(onLanded) {
-    isAnimating = true;
-    refreshButtons();
-
-    // 1. 던지기
-    pokeball.src = 'images/pokemon/pokeball/throw.gif';
-    pokeball.style.bottom = getThrowTargetBottom() + 'px';
-    pokeball.classList.add('throwing');
-
-    setTimeout(() => {
-        // 2. 충돌 & 튕기기
-        pokeball.classList.add('bouncing');
-
-        // 올라가는 도중 열리기 (루프 없는 gif라 마지막 프레임에서 자동 정지)
-        setTimeout(() => {
-            pokeball.src = POKEBALL_OPEN_SRC;
-        }, OPEN_DELAY);
-
-        // 정점에서 몬스터 흡수 시작
-        setTimeout(() => {
-            monster.classList.add('captured');
-
-            // 몬스터 흡수 완료 후 낙하
-            setTimeout(() => {
-                // 정점 위치(transform offset)를 실제 bottom 값으로 전환해 끊김 없이 낙하
-                const peakBottom = parseFloat(pokeball.style.bottom) + BOUNCE_PEAK_OFFSET;
-                pokeball.style.transition = 'none';
-                pokeball.classList.remove('bouncing');
-                pokeball.style.bottom = peakBottom + 'px';
-                void pokeball.offsetHeight;
-                pokeball.style.transition = '';
-                pokeball.src = 'images/pokemon/pokeball/1.png';
-                pokeball.classList.add('dropped');
-
-                // 착지
-                setTimeout(() => {
-                    pokeball.classList.add('landing');
-
-                    setTimeout(() => {
-                        pokeball.classList.remove('landing');
-                        setTimeout(onLanded, LANDED_WAIT); // 착지 후 대기
-                    }, LAND_DURATION);
-
-                }, DROP_DURATION);
-
-            }, CAPTURE_ABSORB_DURATION);
-
-        }, BOUNCE_DURATION);
-
-    }, THROW_DURATION);
+// 볼을 지금 자리에서 옮기고, 마지막 위치에 둠. 가로·세로를 따로 움직여 곡선이 됨.
+// x: 도착할 가로 위치(xEasing으로 움직임), ys: 세로로 거쳐 갈 키프레임 {y, offset, easing} 목록
+function moveBall({ x, xEasing, ys, duration, easing }) {
+    const fromX = ballPos.x;
+    placeBall({ x, y: ys[ys.length - 1].y });
+    return Promise.all([
+        play(pokeball, { left: [`${fromX}px`, `${x}px`] }, { duration, easing: xEasing }),
+        play(pokeball, ys.map(({ y, ...rest }) => ({ top: `${y}px`, ...rest })), { duration, easing }),
+    ]);
 }
 
-// 흔들기 N회 후 콜백 (각 흔들림 사이 SHAKE_PAUSE 대기)
-function shakeN(count, onDone) {
-    if (count === 0) { onDone(); return; }
-    pokeball.src = POKEBALL_CATCH_SRC; // 직전엔 항상 1.png로 리셋되어 있어 캐시 재사용하며 처음부터 재생됨
-    setTimeout(() => {
-        pokeball.src = 'images/pokemon/pokeball/1.png';
-        if (count > 1) {
-            setTimeout(() => shakeN(count - 1, onDone), SHAKE_PAUSE);
-        } else {
-            onDone();
-        }
-    }, SHAKE_DURATION);
+// 포켓몬이 볼로 들어가거나(entering) 볼에서 나옴 — 몸 중심과 볼 중심을 잇고, 두 방향이 같은 "볼 안" 상태를 씀.
+// 들어간 뒤에는 그 상태로 멈춰 있다가(fill) 나올 때나 resetPokeball()에서 풀림
+function moveMonsterThroughBall(entering) {
+    const center = fieldCenter(monster);
+    const inside  = `translateX(-50%) translate(${ballPos.x - center.x}px, ${ballPos.y - center.y}px) scale(${BALL.monsterScale})`;
+    const outside = 'translateX(-50%) translate(0px, 0px) scale(1)';
+    const held = animationsOf(monster);
+    const go = (prop, from, to, easing) => play(monster, { [prop]: entering ? [from, to] : [to, from] },
+        { duration: entering ? BALL.time.absorb : BALL.time.escape, easing, fill: entering ? 'forwards' : 'none' });
+
+    const moves = [go('transform', outside, inside, entering ? EASE.in : EASE.spring)];
+    if (entering) {
+        foeSprite.tint(BALL.tint);
+        moves.push(go('opacity', 1, 0, EASE.in));
+    } else {
+        // 처음부터 불투명하게 나오고 색만 빠짐(포케로그)
+        foeSprite.untint(BALL.time.untint, EASE.outSine);
+        // 스프링은 이동 거리의 약 10%만 넘쳤다 돌아오므로, 볼과 가까운 포켓몬도 똑같이 튀어 오르도록 모자란 만큼 더함
+        const hop = Math.max(0, BALL.escapeHop - 0.1 * (ballPos.y - center.y));
+        moves.push(play(monster, { translate: ['0 0', `0 ${-hop}px`, '0 0'], offset: [0, 0.55, 1], easing: [EASE.outSine, EASE.inOut] },
+            BALL.time.escape));
+    }
+    const done = Promise.all(moves);
+    held.forEach(a => a.cancel());
+    return done;
 }
 
-// 텍스트를 한 글자씩 타이핑해서 표시 (완료되면 onDone 호출)
+// 던진 볼의 세로 궤적 — 포케로그처럼 BALL.topY를 향해 빠르게 솟다가(Cubic.easeOut), 뒤로 갈수록 목표로 내려옴
+function throwArc(fromY, targetY) {
+    const STEPS = 30;
+    return Array.from({ length: STEPS + 1 }, (_, i) => {
+        const t = i / STEPS;
+        return { y: fromY + (BALL.topY - fromY) * (1 - (1 - t) ** 3) + (targetY - BALL.topY) * t ** 3 };
+    });
+}
+
+// 볼이 떨어져 발판에서 튀다가 중앙에 멈춤 — 튈 때마다 높이와 시간이 절반
+function dropBall() {
+    const fromY = ballPos.y;
+    const steps = [{ y: fromY, t: 0, easing: EASE.inCubic }];
+    let t = BALL.time.drop;
+    for (let power = 0.5; power > 0.005; power /= 2) {
+        steps.push({ y: BALL.landY, t, easing: EASE.outCubic });
+        t += BALL.time.drop * power;
+        steps.push({ y: BALL.landY - (BALL.landY - fromY) * power, t, easing: EASE.inCubic });
+        t += BALL.time.drop * power;
+    }
+    steps.push({ y: BALL.landY, t, easing: 'linear' });
+    return moveBall({
+        x: BALL.landX, xEasing: EASE.outSine,
+        ys: steps.map(s => ({ y: s.y, offset: s.t / t, easing: s.easing })), duration: t,
+    });
+}
+
+// 던지기 → 맞고 튕겨 오르며 열림 → 정점에서 흡수 → 닫히고 떨어짐
+async function throwBall() {
+    showBall('throw');
+    pokeball.classList.remove('hidden');
+    const target = fieldCenter(monster);
+    await moveBall({ x: target.x, xEasing: 'linear', ys: throwArc(ballPos.y, target.y), duration: BALL.time.throw });
+
+    // 정점은 맞은 곳과 발판 중앙의 한가운데 — 남은 절반은 떨어지며 옮겨 가 포물선이 됨.
+    // 키가 커 몸 중심이 높은 포켓몬도 볼이 화면 안에서 열리도록 topY보다 위로는 가지 않음
+    const peak = { x: (target.x + BALL.landX) / 2, y: Math.max(BALL.topY, target.y - BALL.rebound) };
+    const opened = wait(BALL.time.open).then(() => showBall('open')); // 튕겨 오르는 도중에 열림
+    await moveBall({
+        x: peak.x, xEasing: EASE.outSine,
+        ys: [{ y: target.y }, { y: peak.y }], easing: EASE.spring, duration: BALL.time.rebound,
+    });
+    await opened;
+
+    await moveMonsterThroughBall(true);
+
+    showBall('closed');
+    await dropBall();
+    await wait(BALL.time.pause);
+}
+
+// 흔들기 count회(사이마다 대기)
+async function shakeBall(count) {
+    for (let i = 0; i < count; i++) {
+        if (i > 0) await wait(BALL.time.pause);
+        showBall('shake');
+        await wait(BALL.time.shake);
+        showBall('closed');
+    }
+}
+
+// 잡힌 순간 — 별 3개가 왼쪽·가운데·오른쪽으로 대칭으로 튀어 오르고 볼이 잠깐 어두워짐.
+// 볼이 멈춰 있을 때라 도트가 밀리면 움찔해 보이므로 playFrames()로 그림
+let stopBallLock = [];
+function playBallLock() {
+    const stars = [-1, 0, 1].map(side => {
+        const el = document.createElement('span');
+        el.style.left = `${ballPos.x - 4 * PX}px`;
+        el.style.top  = `${ballPos.y - 5 * PX}px`;
+        ballFxEl.appendChild(el);
+        return { el, side };
+    });
+    stopBallLock = [
+        playFrames(BALL.time.star, (t) => {
+            const rise = Math.sin(Math.PI * t);     // 절반은 솟고 절반은 떨어짐
+            const opacity = t < 0.5 ? 0.5 : 0.5 * rise; // 떨어지는 만큼 사라짐
+            for (const { el, side } of stars) {
+                el.style.translate = `${side * BALL.star.x * t}px ${-BALL.star.y * rise}px`;
+                el.style.opacity = opacity;
+                if (t === 1) el.remove();
+            }
+        }),
+        playFrames(BALL.time.lock, (t) => {
+            pokeball.style.filter = t < 1 ? `brightness(${1 - 0.375 * (1 - Math.abs(2 * t - 1))})` : '';
+        }),
+    ];
+}
+
+// 포획 성공: 점수·목록·도감에 기록하고, 메시지를 보여준 뒤 다음 몬스터로 넘어감
 function onCaptureSuccess() {
-    [throwBtn, runawayBtn, chargeBtn].forEach(b => b.classList.add('btn-hidden'));
+    setCatchMenuHidden(true);
 
     totalCapturedCp += currentEffectiveBst;
     updateCpTotalDisplay();
 
-    // 포획한 순서대로 목록에 기록 (포획한 포켓몬 모달에 사용, CP는 shiny 2배가 반영된 값)
-    capturedList.push({ id: currentMonsterId, name: currentMonsterName, bst: currentEffectiveBst, isShiny: currentIsShiny, category: currentCategory });
+    // 포획한 순서대로 목록에 기록 (포획한 포켓몬 모달에 사용, CP는 카테고리·이로치 배율이 반영된 값)
+    capturedList.push({ id: currentMonsterId, name: currentMonsterName, bst: currentEffectiveBst, isShiny: currentIsShiny });
 
     // 도감 등록: 이번 판 한정인 capturedList와 별개로, 브라우저에 계속 누적되는 전국도감에도 기록
     registerDexCatch(currentMonsterId, currentIsShiny);
 
     // 도감을 열 때 아이콘 요청이 몰리지 않도록 포획할 때마다 하나씩 미리 받아 둠
-    loadImage(capturedIconSrc(currentMonsterId, currentCategory, currentIsShiny));
+    loadImage(spriteInfo('icon', currentMonsterId, currentIsShiny).src);
 
     // 포획 메시지가 보이는 동안 다음 몬스터 이미지를 미리 로드하고, initGame 직전에 한 번 더 기다림
     const nextMonster = pickRandomMonster();
@@ -465,59 +528,47 @@ function onCaptureSuccess() {
 
             preloadPromise.then(() => {
                 initGame(nextMonster); // 프리로드해둔 몬스터로 교체 (액션창은 계속 유지되어 있었음, initGame이 라벨/버튼상태도 갱신)
-                [throwBtn, runawayBtn, chargeBtn].forEach(b => b.classList.remove('btn-hidden'));
+                setCatchMenuHidden(false);
             });
         }, CAPTURE_MESSAGE_WAIT);
     });
 }
 
-// 실패 시 버튼만 다시 활성화 (몬스터는 바뀌지 않고 계속 도전 가능)
-function reenableButtons() {
-    isAnimating = false;
-    refreshButtons();
-}
-
 // 몬스터볼 던지기: 종족값 기반 확률로 성공/실패 결정
 // 실패 모션은 종족값이 높을수록 1(무저항)이 잦고 3(장시간 저항)은 드묾
-function runThrow() {
+async function runThrow() {
     if (pokeballCount <= 0 || isAnimating) return;
     pokeballCount--;
+    isAnimating = true;
     refreshButtons();
 
-    runCapture(() => {
-        const success = Math.random() < getCatchProbability(currentBst, currentCategory);
+    await throwBall();
 
-        if (success) {
-            shakeN(3, onCaptureSuccess);
-            return;
-        }
+    if (Math.random() < getCatchProbability(currentBst, currentCategory)) {
+        await shakeBall(3);
+        playBallLock();
+        onCaptureSuccess();
+        return;
+    }
 
-        const failType = pickFailType(currentBst, currentCategory); // 1, 2, 3
-        const shakeCount = failType - 1;            // 1→0회, 2→1회, 3→2회
-        shakeN(shakeCount, () => {
-            setTimeout(() => openAndEscape(() => {
-                if (gameTimeUp) {
-                    // 시간이 끝나기 직전에 던진 몬스터볼이 실패로 끝난 경우 — 탈출 연출까지 다 보여준 뒤 결과 화면으로 전환
-                    resetPokeball();  // 결과 화면으로 넘어가기 전에 공도 정상적으로 리셋(정상 흐름과 동일하게 처리)
-                    finishGameToResult();
-                    return;
-                }
-                resetPokeball();   // 다시 던지기 전 상태로 복귀
-                monster.style.transition = '';  // escapeMonster()가 남긴 인라인 transition 정리 —
-                                                 // 다음 포획 성공 시 .captured의 정식 트랜지션(0.28s ease-in)이 정상 적용되도록
-                reenableButtons();
-            }), SHAKE_PAUSE);
-        });
-    });
-}
+    await shakeBall(pickFailType(currentBst, currentCategory) - 1); // 1→0회, 2→1회, 3→2회
+    await wait(BALL.time.pause);
+    showBall('open');
+    monster.style.zIndex = 1; // 포켓몬이 볼 앞으로 나옴(전장에서 z-index를 쓰는 유일한 곳, resetPokeball()이 되돌림)
+    await Promise.all([
+        moveMonsterThroughBall(false),
+        play(pokeball, { opacity: [1, 0] }, { delay: BALL.time.fade, duration: BALL.time.fade, easing: EASE.inSine }),
+    ]);
+    resetPokeball();
 
-// 몬스터 정중앙 타겟 bottom 값 — 화면 좌표를 currentScale로 나눠 로컬 좌표로 환산
-function getThrowTargetBottom() {
-    const containerRect  = gameContainer.getBoundingClientRect();
-    const monsterRect    = monster.getBoundingClientRect();
-    const monsterCenterY = (monsterRect.top - containerRect.top) + monsterRect.height / 2;
-    const screenSpaceBottom = containerRect.height - monsterCenterY;
-    return screenSpaceBottom / currentScale - pokeball.offsetHeight / 2;
+    if (gameTimeUp) {
+        // 시간이 끝나기 직전에 던진 몬스터볼이 실패로 끝난 경우 — 탈출 연출까지 다 보여준 뒤 결과 화면으로 전환
+        finishGameToResult();
+        return;
+    }
+    // 몬스터는 바뀌지 않고 계속 도전 가능
+    isAnimating = false;
+    refreshButtons();
 }
 
 // 도망가기: 현재 몬스터가 사라졌다가 다른 몬스터로 바뀌어 다시 나타남
@@ -531,26 +582,20 @@ function runRunAway() {
     const picked = pickRandomMonster();
     const preloadPromise = loadImage(picked.src);
 
+    clearTimeout(appearTimerId);
     // 1. 페이드아웃 (CSS #monster / #monster-info 모두 동일한 opacity transition 사용)
     monster.style.opacity = '0';
     monsterInfo.style.opacity = '0';
     monsterInfoText.style.opacity = '0';
 
-    const fadeOutPromise = new Promise(resolve => setTimeout(resolve, MONSTER_SHRINK_DURATION));
+    const fadeOutPromise = wait(MONSTER_SHRINK_DURATION);
 
     // 페이드아웃 연출이 끝나는 것과 이미지 로딩이 끝나는 것, 둘 다 완료된 뒤에 교체
     // (로딩이 페이드아웃보다 빨리 끝나면 지금과 동일하게 400ms 뒤 바로 교체됨)
     Promise.all([fadeOutPromise, preloadPromise]).then(() => {
         // 2. 안 보이는 상태에서 다른 몬스터로 교체 (이미 로딩이 끝난 상태라 지연 없이 표시됨)
-        // 이전 shiny 이펙트 정리 (재생 중이었다면 타이머도 같이 정지)
-        stopShinyAnimation();
-        shinyEffect.classList.add('hidden');
-        // 이로치 이펙트는 크기 계산 완료(onReady) 이후에 재생
-        displayMonsterSprite(monster, picked.src, picked.id, () => {
-            if (picked.isShiny) playShinyEffect();
-        });
+        foeSprite.show(picked.id, picked.isShiny, FIELD_SPOT.wild);
         updateMonsterInfo(picked);
-
 
         // 3. 페이드인 (몬스터 + hp바 동시에)
         monster.style.opacity = '1';
@@ -575,7 +620,7 @@ function runRunAway() {
     });
 }
 
-// ===================== 학습 데이터 업로드 (엑셀: A열 영어 / B열 한글뜻) =====================
+// ===================== 퀴즈 보상 · 게임 시작 =====================
 
 // 퀴즈 정답/오답 시 몬스터볼/도망치다 증감은 포획 게임만의 규칙이라 여기서 콜백으로 등록
 setQuizAnswerHandlers(
@@ -622,13 +667,22 @@ function startGame() {
     resultScreen.classList.add('hidden');
 
     // 결과 화면 표시 중 숨겨뒀던 게임 요소 복원 (다시하기 시 필요, 최초 시작 시엔 이미 보이는 상태라 영향 없음)
-    pokeball.classList.remove('hidden');
+    const arenaReady = setArena();
     controlPanel.classList.remove('hidden');
 
     // 시간 종료 직전 포획 성공(onCaptureSuccess)이 btn-hidden을 지우지 못하고 끝난 경우를 대비한 안전장치
-    [throwBtn, runawayBtn, chargeBtn].forEach(b => b.classList.remove('btn-hidden'));
+    setCatchMenuHidden(false);
 
-    initGame();
+    // 배경과 첫 포켓몬을 받은 뒤 등장시킴 — 그동안 버튼은 던지는 중과 똑같이 잠겨 있음(닫기만 됨)
+    isAnimating = true;
+    refreshButtons();
+    const first = pickRandomMonster();
+    const thisStart = pendingStart = {};
+    Promise.all([arenaReady, loadImage(first.src)]).then(() => {
+        if (pendingStart !== thisStart) return; // 기다리는 동안 닫았음(다시 시작했으면 새 판의 것만 나타남)
+        pendingStart = null;
+        initGame(first);
+    });
 
     totalCapturedCp = 0;
     updateCpTotalDisplay();
@@ -651,11 +705,11 @@ function renderCapturedList() {
     }
 
     // 같은 포켓몬(id)끼리 묶되, 일반 개체와 shiny는 항상 별도 그룹으로 분리
-    const groups = new Map(); // key: "id_isShiny" -> { id, name, bst, isShiny, category, count }
+    const groups = new Map(); // key: "id_isShiny" -> { id, name, bst, isShiny, count }
     capturedList.forEach(mon => {
         const key = `${mon.id}_${mon.isShiny}`;
         if (!groups.has(key)) {
-            groups.set(key, { id: mon.id, name: mon.name, bst: mon.bst, isShiny: mon.isShiny, category: mon.category, count: 0 });
+            groups.set(key, { id: mon.id, name: mon.name, bst: mon.bst, isShiny: mon.isShiny, count: 0 });
         }
         groups.get(key).count++;
     });
@@ -669,12 +723,7 @@ function renderCapturedList() {
 
         const icon = document.createElement('div');
         icon.className = 'captured-icon';
-        // 9세대 확장분 아이콘은 가로 2프레임(128x64, 각 64x64)짜리 스프라이트시트라서
-        // <img>로는 통째로 눌려 보임 — background-image로 첫 프레임(왼쪽 절반)만 잘라서 표시
-        icon.style.backgroundImage = `url(${capturedIconSrc(group.id, group.category, group.isShiny)})`;
-        icon.style.backgroundSize = '200% 100%';
-        icon.style.backgroundPosition = '0 0';
-        icon.style.backgroundRepeat = 'no-repeat';
+        icon.style.backgroundImage = `url(${spriteInfo('icon', group.id, group.isShiny).src})`;
         icon.title = group.name;
 
         const name = document.createElement('span');
@@ -698,6 +747,7 @@ retryBtn.addEventListener('click', startGame);
 // showResultScreen()에서 이미 몬스터/포켓볼/컨트롤패널 등 게임 진행 요소는 다 hidden 처리돼
 // 있고 타이머도 멈춰있는 상태라, 결과창 대신 시작화면만 다시 보여주면 됨
 function goHomeFromResult() {
+    clearArena();
     resultScreen.classList.add('hidden');
     startScreen.classList.remove('hidden');
 }
@@ -706,7 +756,7 @@ resultHomeBtn.addEventListener('click', goHomeFromResult);
 // 게임 중 오른쪽 위 닫기(×) — 배틀 화면의 ×와 같이 결과 화면 없이 바로 시작 화면으로.
 // 포획한 포켓몬은 잡는 즉시 도감에 저장돼 있어 잃는 것이 없음. 타이머 클릭(일시정지)과 같은 조건에서만 동작
 gameCloseBtn.addEventListener('click', () => {
-    if (gameTimeUp || isAnimating) return; // 몬스터볼/도망치다 애니메이션 도중엔 무시
+    if (gameTimeUp || (isAnimating && !pendingStart)) return; // 몬스터볼/도망치다 애니메이션 도중엔 무시
     if (!quizModal.classList.contains('hidden') || !capturedModal.classList.contains('hidden') || !pauseModal.classList.contains('hidden')) return;
     pauseGameTimer();
     gameTimeUp = true;       // 이 판은 끝난 상태 — 타이머가 다시 돌지 않게
