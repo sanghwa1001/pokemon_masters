@@ -215,15 +215,16 @@ html, body {
     z-index: 6;
 }
 
-/* 제한시간·CP 합계 표시(공용 글자 모양) — 배틀·포획은 포케로그의 웨이브·소지금 표시처럼 오른쪽 위(닫기 × 왼쪽)에 위아래로,
-   함께하기 파티 선택은 왼쪽 위에 뒤로가기(‹)가 있어 가운데 위 */
+/* 제한시간·CP 합계 표시(공용 글자 모양·높이) — 게임창 윗변과 상대 데이터 박스 윗변(24px) 사이 여백의 한가운데.
+   배틀·포획은 데이터 박스 왼쪽 끝(20px)에 맞추고 포획의 CP 합계는 그 오른쪽 옆, 파티 선택은 같은 높이의 가로 가운데 */
 #battle-turn-timer,
 #dex-wait-timer,
 #game-timer,
 #cp-total {
     position: absolute;
-    top: 6px;
-    height: 26px;
+    top: 2px;
+    height: 24px;
+    line-height: 24px;
     font-family: var(--pixel-font);
     font-size: 15px;
     letter-spacing: 0.5px;
@@ -233,12 +234,11 @@ html, body {
 #battle-turn-timer,
 #game-timer,
 #cp-total {
-    right: 42px;
+    left: 20px;
     text-shadow: var(--bold-outline); /* 배경 위에 바로 뜨므로 테두리까지 */
 }
 #battle-turn-timer,
 #dex-wait-timer {
-    line-height: 26px;
     z-index: 5;
 }
 #dex-wait-timer {
@@ -247,17 +247,16 @@ html, body {
     text-shadow: var(--bold);
 }
 #cp-total {
-    top: 28px;
+    left: 70px;
     color: #27ae60;
 }
 
-/* 함께하기 연결 상태 아이콘 — 닫기(×) 바로 아래에 같은 폭(26px), 끊기면 .mp-signal-lost.
-   이미지가 32×30(정사각형 아님)이라 폭 26px이면 높이 24.375px. 아래쪽 끝이 배틀 상대 데이터 박스 아래쪽 끝(68px)과
-   맞도록 top = 68 - 24.375. 도감 선택창에서도 같은 자리(닫기 아래)를 씀 */
+/* 함께하기 연결 상태 아이콘 — 닫기(×) 바로 왼쪽에 같은 폭(26px), 끊기면 .mp-signal-lost. 배틀·파티 선택이 같은 자리.
+   이미지가 32×30(정사각형 아님)이라 폭 26px이면 높이 24.375px. 닫기(6~32px)와 세로 가운데가 맞도록 top = 19 - 24.375 / 2 */
 .mp-signal-icon {
     position: absolute;
-    top: 43.625px;
-    right: 6px; /* 닫기(×) 버튼(right 6px, 폭 26px)과 같은 오른쪽 끝·같은 폭 */
+    top: 6.8125px;
+    right: 38px; /* 닫기(×) 버튼(right 6px + 폭 26px)에서 6px 띄움 */
     width: 26px;
     height: auto;
     aspect-ratio: 32 / 30;

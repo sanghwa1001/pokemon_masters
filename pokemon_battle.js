@@ -6,7 +6,7 @@ const battleBtn   = document.getElementById('battle-btn');
 const battlePreviewScreen  = document.getElementById('battle-preview-screen');
 const battlePreviewCloseBtn = document.getElementById('battle-preview-close-btn');
 // 함께하기 대기(턴 행동 선택/강제 교체/불러오기 신호) 제한시간 타이머 — battle-preview-screen
-// 안, 닫기(×) 버튼 바로 왼쪽. 파티 선택 대기 전용은 #dex-wait-timer(아래 도감 요소 쪽)
+// 안, 왼쪽 위(상대 데이터 박스 위). 파티 선택 대기 전용은 #dex-wait-timer(아래 도감 요소 쪽)
 const battleTurnTimerEl = document.getElementById('battle-turn-timer');
 const battleBackSpriteBoxEl = document.getElementById('battle-back-sprite-box');
 const battleBackSpriteEl   = document.getElementById('battle-back-sprite');
