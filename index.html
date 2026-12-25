@@ -42,29 +42,30 @@
              판단함(auth_manager.js). 로그인 상태를 확인하는 동안엔 버튼 대신 안내 문구만 보임 -->
         <div id="login-screen" class="home-screen">
             <img class="home-logo" src="images/pokemon/layout/logo.png" width="2880" height="1416" alt="Pokemon Masters">
-            <!-- 로그인 상태를 확인하는 동안엔 버튼 대신 같은 자리·같은 크기로 진행 문구를 보여줌 -->
-            <div id="login-status" class="login-status">로그인 확인 중...</div>
-            <button id="btn-google-login" class="menu-item hidden">Google로 로그인</button>
-            <!-- 카카오톡 등 앱 안의 브라우저에서는 구글이 로그인을 막으므로 외부 브라우저로 안내 -->
-            <div id="inapp-browser-notice" class="login-notice hidden">
-                앱 안의 브라우저에서는 구글 로그인을 할 수 없습니다.<br>Chrome 또는 Safari에서 열어주세요.
+            <div class="home-menu">
+                <!-- 로그인 상태를 확인하는 동안엔 버튼 대신 같은 자리·같은 크기로 진행 문구를 보여줌 -->
+                <div id="login-status" class="login-status">로그인 확인 중...</div>
+                <button id="btn-google-login" class="menu-item hidden">Google로 로그인</button>
+                <!-- 카카오톡 등 앱 안의 브라우저에서는 구글이 로그인을 막으므로 외부 브라우저로 안내 -->
+                <div id="inapp-browser-notice" class="login-notice hidden">
+                    앱 안의 브라우저에서는 구글 로그인을 할 수 없습니다.<br>Chrome 또는 Safari에서 열어주세요.
+                </div>
+                <button id="btn-open-external" class="menu-item hidden">외부 브라우저로 열기</button>
+                <div id="login-feedback" class="field-feedback login-feedback"></div>
+                <!-- Firebase SDK(gstatic)를 제시간에 못 불러왔을 때 안내 — 평소엔 빈 줄(pokemon_multiplayer.js) -->
+                <div id="firebase-load-error" class="field-feedback error"></div>
             </div>
-            <button id="btn-open-external" class="menu-item hidden">외부 브라우저로 열기</button>
-            <div id="login-feedback" class="field-feedback login-feedback"></div>
-            <!-- Firebase SDK(gstatic)를 제시간에 못 불러왔을 때 안내 — 평소엔 빈 줄(pokemon_multiplayer.js) -->
-            <div id="firebase-load-error" class="field-feedback error"></div>
         </div>
 
         <!-- 관리자 대시보드 화면 -->
         <div id="admin-dashboard-screen" class="home-screen hidden">
             <img class="home-logo" src="images/pokemon/layout/logo.png" width="2880" height="1416" alt="Pokemon Masters">
-            <div class="admin-menu">
-                <!-- 관리자도 학생과 똑같이 게임할 수 있는 학생 모드(학생 시작화면으로 이동, 데이터는 관리자 본인 몫) -->
-                <button id="btn-admin-student-mode" class="menu-item">학생 모드</button>
+            <div class="home-menu">
                 <button id="btn-admin-create-student" class="menu-item">학생 등록</button>
                 <button id="btn-admin-manage-students" class="menu-item">학생 관리</button>
                 <button id="btn-admin-upload-data" class="menu-item">학습 데이터 등록</button>
                 <button id="btn-admin-manage-data" class="menu-item">학습 데이터 관리</button>
+                <button id="btn-admin-student-mode" class="menu-item">학생 모드</button>
                 <button id="btn-admin-logout" class="menu-item">로그아웃</button>
             </div>
         </div>
@@ -164,29 +165,34 @@
 
         <div id="start-screen" class="home-screen hidden">
             <img class="home-logo" src="images/pokemon/layout/logo.png" width="2880" height="1416" alt="Pokemon Masters">
-            <button id="btn-select-learning-data" class="menu-item">학습 데이터 선택</button>
-            <button id="start-btn" class="menu-item" disabled>포켓몬 포획</button>
-            <button id="battle-btn" class="menu-item">포켓몬 배틀</button>
-            <button id="dex-btn" class="menu-item">포켓몬 도감</button>
-            <button id="btn-student-logout" class="menu-item">로그아웃</button>
+            <div class="home-menu">
+                <button id="start-btn" class="menu-item" disabled>포켓몬 포획</button>
+                <button id="battle-btn" class="menu-item">포켓몬 배틀</button>
+                <button id="dex-btn" class="menu-item">포켓몬 도감</button>
+                <button id="btn-select-learning-data" class="menu-item">학습 데이터 선택</button>
+                <button id="btn-student-logout" class="menu-item">로그아웃</button>
+            </div>
         </div>
 
         <!-- "포켓몬 배틀"을 누르면 시작화면 대신 뜨는 하위 메뉴(시작화면과 같은 레이아웃) —
              혼자하기(AI 트레이너) / 함께하기(초대 코드로 1:1 대전, pokemon_multiplayer.js) -->
         <div id="battle-mode-menu" class="home-screen hidden">
             <img class="home-logo" src="images/pokemon/layout/logo.png" width="2880" height="1416" alt="Pokemon Masters">
-            <button id="battle-solo-btn" class="menu-item">혼자하기</button>
-            <button id="battle-together-btn" class="menu-item">함께하기</button>
-            <button id="battle-mode-back-btn" class="menu-item">뒤로가기</button>
+            <div class="home-menu">
+                <button id="battle-solo-btn" class="menu-item">혼자하기</button>
+                <button id="battle-together-btn" class="menu-item">함께하기</button>
+                <button id="battle-mode-back-btn" class="menu-item">뒤로가기</button>
+            </div>
         </div>
         <div id="battle-together-menu" class="home-screen hidden">
             <img class="home-logo" src="images/pokemon/layout/logo.png" width="2880" height="1416" alt="Pokemon Masters">
-            <button id="mp-create-btn" class="menu-item">초대 코드 생성</button>
-            <button id="mp-join-btn" class="menu-item">초대 코드 입력</button>
-            <button id="battle-together-back-btn" class="menu-item">뒤로가기</button>
-            <!-- alert() 팝업 대신, 나머지 화면들과 같은 방식(.field-feedback)으로 인라인 표시 —
-                 온라인 버전용 자리(이 로컬 버전에서는 항상 비어 있음) -->
-            <div id="mp-together-feedback" class="field-feedback"></div>
+            <div class="home-menu">
+                <button id="mp-create-btn" class="menu-item">초대 코드 생성</button>
+                <button id="mp-join-btn" class="menu-item">초대 코드 입력</button>
+                <button id="battle-together-back-btn" class="menu-item">뒤로가기</button>
+                <!-- alert() 대신 버튼 아래에 안내 표시(연결 안 됨, 방 만들기 실패 등) -->
+                <div id="mp-together-feedback" class="field-feedback"></div>
+            </div>
         </div>
 
         <!-- 함께하기 대기실: 초대 코드를 만든 쪽(호스트)이 상대가 들어올 때까지 보는 창 — 퀴즈창과 같은 디자인.

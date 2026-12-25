@@ -1705,26 +1705,41 @@ img.arena-layer { width: 640px; } /* 원본 320px 폭을 2배로 */
 }
 
 /* =====================================================
-   🔑 로그인·시작·관리자 메뉴 — 로고와 버튼 자리는 위 .home-screen 그대로
+   🔑 로그인·시작·관리자·배틀 메뉴 화면
    ===================================================== */
-/* 로그아웃 — 나머지 버튼 4개가 오프라인 시작 화면과 같은 자리에 오도록 오른쪽 위 모서리로 뺌 */
-#btn-student-logout {
-    position: absolute;
-    top: 10px;
-    right: 12px;
+/* 왼쪽 로고, 오른쪽 세로 메뉴 — 모든 메뉴 화면이 같은 규칙: 주요 메뉴 다음에 설정 메뉴, 맨 아래는 로그아웃·뒤로가기. 버튼 간격은 모두 같음 */
+.home-screen {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 40px 0 28px;
+}
+.home-screen .home-logo {
+    width: 320px;
+    margin-bottom: 0;
 }
 
-/* 관리자 메뉴 6개 — 세로로 다 들어가지 않아 두 줄로 */
-.admin-menu {
-    display: grid;
-    grid-template-columns: auto auto;
-    justify-items: center;
-    gap: 16px 56px;
+.home-menu {
+    width: 208px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    position: relative;
+}
+/* 손가락으로 누르기 쉬운 최소 높이(44px) */
+.home-menu .menu-item { height: 44px; }
+
+/* 안내 문구 — 메뉴 아래에 띄워 놓아서, 문구가 나와도 로고와 버튼이 움직이지 않음 */
+.home-menu .field-feedback {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    margin-top: 6px;
 }
 
 /* 로그인 상태 안내(등록되지 않은 계정/로그아웃 안내 등) — 기본 .field-feedback보다 조금 크게 */
 .login-feedback {
-    max-width: 520px;
     font-size: 12px;
     line-height: 17px;
 }
@@ -1736,11 +1751,11 @@ img.arena-layer { width: 640px; } /* 원본 320px 폭을 2배로 */
     letter-spacing: 0.5px;
     color: #999;
     white-space: nowrap;
+    text-align: center;
 }
 
 /* 카카오톡 등 앱 내부 브라우저 안내 */
 .login-notice {
-    max-width: 420px;
     font-size: 13px;
     line-height: 19px;
     letter-spacing: 0.3px;
