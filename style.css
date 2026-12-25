@@ -1652,25 +1652,20 @@ img.arena-layer { width: 640px; } /* 원본 320px 폭을 2배로 */
     image-rendering: pixelated;
 }
 
-/* 입력 폼 공용 피드백 한 줄 — alert() 대신 이 자리에 결과 표시(함께하기·치트 코드·도감 초기화) */
-.field-feedback,
-#dex-cheat-feedback,
-#dex-reset-feedback {
-    min-height: 14px;
-    font-size: 11px;
+/* 안내 문구 공용 모양 — alert() 대신 이 자리에 결과 표시. 글자는 script.js setFieldFeedback으로 넣음(줄바꿈 규칙 포함) */
+.field-feedback {
+    min-height: 17px;
+    font-size: 12px;
+    line-height: 17px;
     letter-spacing: 0.3px;
     text-align: center;
+    white-space: pre-line; /* 문구 안의 "\n"에서 줄바꿈 */
     word-break: keep-all; /* 띄어쓰기에서만 줄바꿈 */
     overflow-wrap: break-word;
+    color: #666;
 }
-.field-feedback { color: #666; }
-
-.field-feedback.success,
-#dex-cheat-feedback.success,
-#dex-reset-feedback.success { color: #2ed573; }
-.field-feedback.error,
-#dex-cheat-feedback.error,
-#dex-reset-feedback.error { color: #b8281f; }
+.field-feedback.success { color: #2ed573; }
+.field-feedback.error { color: #b8281f; }
 
 /* #####################################################################
    여기부터 온라인 버전에만 있는 화면(로그인·관리자·학습 데이터 선택)과 자동 회전.
@@ -1729,19 +1724,14 @@ img.arena-layer { width: 640px; } /* 원본 320px 폭을 2배로 */
 /* 손가락으로 누르기 쉬운 최소 높이(44px) */
 .home-menu .menu-item { height: 44px; }
 
-/* 안내 문구 — 메뉴 아래에 띄워 놓아서, 문구가 나와도 로고와 버튼이 움직이지 않음 */
+/* 안내 문구 — 메뉴 아래에 띄워 놓아서, 문구가 나와도 로고와 버튼이 움직이지 않음.
+   긴 이메일도 한 줄에 들어가도록 메뉴보다 양옆으로 32px씩 넓음 */
 .home-menu .field-feedback {
     position: absolute;
     top: 100%;
-    left: 0;
-    right: 0;
+    left: -32px;
+    right: -32px;
     margin-top: 6px;
-}
-
-/* 로그인 상태 안내(등록되지 않은 계정/로그아웃 안내 등) — 기본 .field-feedback보다 조금 크게 */
-.login-feedback {
-    font-size: 12px;
-    line-height: 17px;
 }
 
 /* 로그인 확인 중 — 로그인 버튼 자리에 같은 글자 크기, 비활성 버튼과 같은 회색 */
@@ -1761,6 +1751,7 @@ img.arena-layer { width: 640px; } /* 원본 320px 폭을 2배로 */
     letter-spacing: 0.3px;
     color: #000;
     text-align: center;
+    white-space: pre-line;
     word-break: keep-all;
 }
 
@@ -1927,7 +1918,6 @@ img.arena-layer { width: 640px; } /* 원본 320px 폭을 2배로 */
     flex-shrink: 0;
     min-height: 18px;
     margin-top: 8px;
-    font-size: 12px;
     line-height: 18px;
 }
 

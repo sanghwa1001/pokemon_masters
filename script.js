@@ -650,6 +650,16 @@ function layoutMessageBreaks(el, text) {
     return lines.join('\n');
 }
 
+// 안내 문구 공용 표시(로그인·관리자·함께하기·도감 코드) — 배틀·포획 메시지와 같은 줄바꿈 규칙을 씀:
+// 문장이 끝나는 자리는 "\n", 넘칠 때만 바꿀 자리는 MSG_BREAK. type: 'success' | 'error' | 없음(회색)
+// 폭을 재서 줄을 바꾸므로 화면에 보이는 상태에서 불러야 함
+function setFieldFeedback(el, message, type) {
+    if (!el) return;
+    el.textContent = layoutMessageBreaks(el, message || '');
+    el.classList.remove('success', 'error');
+    if (type) el.classList.add(type);
+}
+
 // 같은 요소에 새 메시지를 시작하거나 cancelTypeMessage()를 부르면 이전 타이핑은 멈춤(onDone 없음).
 // 아직 안 나온 글자도 투명하게(visibility:hidden) 미리 깔아 둬서 처음부터 최종 줄 수·줄 자리가 정해짐 —
 // 세로 가운데 정렬인 배틀 메시지창에서 2줄 멘트가 1줄일 때 가운데 떴다가 위로 밀리지 않게 함

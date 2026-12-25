@@ -159,12 +159,12 @@ else window.addEventListener('firebase-ready', mpInitConnectionWatch);
 const MP_SDK_LOAD_TIMEOUT_MS = 10000;
 const firebaseLoadErrorEl = document.getElementById('firebase-load-error');
 setTimeout(() => {
-    if (!window.firebaseDb && firebaseLoadErrorEl) {
-        firebaseLoadErrorEl.textContent = '서버에 연결할 수 없습니다. 인터넷 연결 또는 학교망 방화벽(gstatic.com 차단)을 확인해주세요.';
+    if (!window.firebaseDb) {
+        setFieldFeedback(firebaseLoadErrorEl, `서버에 연결할 수 없습니다\n인터넷 연결을${MSG_BREAK} 확인해주세요\n(학교망은 gstatic.com 차단 확인)`, 'error');
     }
 }, MP_SDK_LOAD_TIMEOUT_MS);
 window.addEventListener('firebase-ready', () => {
-    if (firebaseLoadErrorEl) firebaseLoadErrorEl.textContent = '';
+    setFieldFeedback(firebaseLoadErrorEl, '');
 });
 
 // 백그라운드에서 돌아온 직후엔 밀린 타이머가 소켓 재연결보다 먼저 실행될 수 있어 판정을 보류함
@@ -763,7 +763,7 @@ battleSoloBtn.addEventListener('click', () => {
     else if (window.openBattlePartyPicker) window.openBattlePartyPicker();
 });
 battleTogetherBtn.addEventListener('click', () => {
-    if (mpTogetherFeedbackEl) mpTogetherFeedbackEl.textContent = '';
+    setFieldFeedback(mpTogetherFeedbackEl, '');
     showStartSubmenu('together');
 });
 battleModeBackBtn.addEventListener('click', () => showStartSubmenu(null));
@@ -815,14 +815,14 @@ let mpCreateToken = 0; // 코드 생성 도중 로비 창을 닫았는지 확인
 mpCreateBtn.addEventListener('click', async () => {
     if (mpBusy || currentRoomRef) return;
     if (!window.firebaseDb) {
-        if (mpTogetherFeedbackEl) mpTogetherFeedbackEl.textContent = '데이터베이스 초기화 중입니다. 잠시 후 다시 시도해주세요.';
+        setFieldFeedback(mpTogetherFeedbackEl, `아직 연결 준비 중입니다\n잠시 후${MSG_BREAK} 다시 시도해주세요`, 'error');
         return;
     }
     if (!mpConnected) {
-        if (mpTogetherFeedbackEl) mpTogetherFeedbackEl.textContent = '인터넷 연결을 확인해주세요.';
+        setFieldFeedback(mpTogetherFeedbackEl, `인터넷 연결을${MSG_BREAK} 확인해주세요`, 'error');
         return;
     }
-    if (mpTogetherFeedbackEl) mpTogetherFeedbackEl.textContent = '';
+    setFieldFeedback(mpTogetherFeedbackEl, '');
 
     mpBusy = true;
     const token = ++mpCreateToken;
@@ -838,7 +838,7 @@ mpCreateBtn.addEventListener('click', async () => {
         mpBusy = false;
         if (token !== mpCreateToken) return;
         mpLobbyModalEl.classList.add('hidden');
-        if (mpTogetherFeedbackEl) mpTogetherFeedbackEl.textContent = '방을 만들지 못했습니다. 잠시 후 다시 시도해주세요.';
+        setFieldFeedback(mpTogetherFeedbackEl, `방을 만들지 못했습니다\n잠시 후${MSG_BREAK} 다시 시도해주세요`, 'error');
         return;
     }
     mpBusy = false;
@@ -884,20 +884,20 @@ mpCreateBtn.addEventListener('click', async () => {
 
 mpJoinSubmitBtn.addEventListener('click', async () => {
     if (mpBusy || currentRoomRef) return;
-    if (!window.firebaseDb) { mpJoinFeedbackEl.textContent = '데이터베이스 초기화 중입니다. 잠시 후 다시 시도해주세요.'; return; }
+    if (!window.firebaseDb) { setFieldFeedback(mpJoinFeedbackEl, `아직 연결 준비 중입니다\n잠시 후${MSG_BREAK} 다시 시도해주세요`, 'error'); return; }
     const code = mpJoinInputEl.value.toUpperCase().trim();
     if (code.length !== MP_CODE_LENGTH) return;
-    if (!mpConnected) { mpJoinFeedbackEl.textContent = '인터넷 연결을 확인해주세요.'; return; }
-    if (!mpMyUid()) { mpJoinFeedbackEl.textContent = '로그인이 필요합니다. 다시 로그인해주세요.'; return; }
+    if (!mpConnected) { setFieldFeedback(mpJoinFeedbackEl, `인터넷 연결을${MSG_BREAK} 확인해주세요`, 'error'); return; }
+    if (!mpMyUid()) { setFieldFeedback(mpJoinFeedbackEl, '로그인이 필요합니다\n다시 로그인해주세요', 'error'); return; }
 
     mpBusy = true;
     mpJoinSubmitBtn.disabled = true;
-    mpJoinFeedbackEl.textContent = '확인 중...';
+    setFieldFeedback(mpJoinFeedbackEl, '확인 중...', 'error');
     const roomRef = getFirebaseRef(`rooms/${code}`);
     const fail = (text) => {
         mpBusy = false;
         mpJoinSubmitBtn.disabled = false;
-        mpJoinFeedbackEl.textContent = text;
+        setFieldFeedback(mpJoinFeedbackEl, text, 'error');
     };
 
     // 입장 — 존재·상태·만료 확인과 자리 차지를 트랜잭션 하나로 처리해서, 두 명이 동시에 같은
@@ -932,19 +932,19 @@ mpJoinSubmitBtn.addEventListener('click', async () => {
     } catch (e) {
         unsubscribePrime();
         console.error('Firebase join error', e);
-        fail(e && e.message === 'timeout' ? '응답이 없습니다. 인터넷 연결을 확인해주세요.' : '입장하지 못했습니다. 잠시 후 다시 시도해주세요.');
+        fail(e && e.message === 'timeout' ? `응답이 없습니다\n인터넷 연결을${MSG_BREAK} 확인해주세요` : `입장하지 못했습니다\n잠시 후${MSG_BREAK} 다시 시도해주세요`);
         return;
     }
     unsubscribePrime();
     if (outcome === 'expired') {
         window.firebaseRemove(roomRef).catch(() => {}); // 오래 방치된 방은 정리
-        fail('만료된 코드입니다. 새 코드를 받아주세요.');
+        fail('만료된 코드입니다\n새 코드를 받아주세요');
         return;
     }
-    if (outcome === 'full') { fail('이미 게임이 시작되었거나 닫힌 방입니다.'); return; }
+    if (outcome === 'full') { fail('이미 게임이 시작되었거나 닫힌 방입니다'); return; }
     if (outcome !== 'joined') {
         // 트랜잭션이 null로 끝나면 커밋된 null이 방을 만들지는 않지만, 혹시 남은 찌꺼기는 무시
-        fail('유효하지 않은 코드입니다.');
+        fail('유효하지 않은 코드입니다');
         return;
     }
 
@@ -967,7 +967,7 @@ mpJoinSubmitBtn.addEventListener('click', async () => {
 
     mpJoinModalEl.classList.add('hidden');
     mpJoinInputEl.value = '';
-    mpJoinFeedbackEl.textContent = '';
+    setFieldFeedback(mpJoinFeedbackEl, '');
     showStartSubmenu(null);
     if(window.openBattlePartyPicker) window.openBattlePartyPicker();
 });
@@ -986,6 +986,6 @@ mpJoinBtn.addEventListener('click', () => {
 });
 mpJoinCloseBtn.addEventListener('click', () => {
     mpJoinModalEl.classList.add('hidden');
-    mpJoinFeedbackEl.textContent = '';
+    setFieldFeedback(mpJoinFeedbackEl, '');
     mpJoinInputEl.value = '';
 });

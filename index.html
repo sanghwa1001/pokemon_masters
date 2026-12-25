@@ -47,11 +47,9 @@
                 <div id="login-status" class="login-status">로그인 확인 중...</div>
                 <button id="btn-google-login" class="menu-item hidden">Google로 로그인</button>
                 <!-- 카카오톡 등 앱 안의 브라우저에서는 구글이 로그인을 막으므로 외부 브라우저로 안내 -->
-                <div id="inapp-browser-notice" class="login-notice hidden">
-                    앱 안의 브라우저에서는 구글 로그인을 할 수 없습니다.<br>Chrome 또는 Safari에서 열어주세요.
-                </div>
+                <div id="inapp-browser-notice" class="login-notice hidden"></div>
                 <button id="btn-open-external" class="menu-item hidden">외부 브라우저로 열기</button>
-                <div id="login-feedback" class="field-feedback login-feedback"></div>
+                <div id="login-feedback" class="field-feedback"></div>
                 <!-- Firebase SDK(gstatic)를 제시간에 못 불러왔을 때 안내 — 평소엔 빈 줄(pokemon_multiplayer.js) -->
                 <div id="firebase-load-error" class="field-feedback error"></div>
             </div>
@@ -373,7 +371,7 @@
                         <input type="text" id="dex-reset-input" class="dex-cheat-input" placeholder="초기화 코드 입력" autocomplete="off">
                         <button id="dex-reset-apply-btn" class="dex-settings-action-btn dex-cheat-apply-btn dex-danger">초기화</button>
                     </div>
-                    <div id="dex-reset-feedback"></div>
+                    <div id="dex-reset-feedback" class="field-feedback"></div>
                 </div>
 
                 <!-- 치트 코드 페이지 — 실제 포획 데이터는 그대로 두고 표시만 바꾸는 테스트용 기능 -->
@@ -383,7 +381,7 @@
                         <input type="text" id="dex-cheat-input" class="dex-cheat-input" placeholder="치트 코드 입력" autocomplete="off">
                         <button id="dex-cheat-apply-btn" class="dex-settings-action-btn dex-cheat-apply-btn">적용하기</button>
                     </div>
-                    <div id="dex-cheat-feedback"></div>
+                    <div id="dex-cheat-feedback" class="field-feedback"></div>
                 </div>
                 </div><!-- /#dex-core -->
 

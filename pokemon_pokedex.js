@@ -506,8 +506,7 @@ function showDexSettings() {
 function showDexCodePage(pageEl, inputEl, feedbackEl) {
     showDexView(pageEl);
     inputEl.value = '';
-    feedbackEl.textContent = '';
-    feedbackEl.className = '';
+    setFieldFeedback(feedbackEl, '');
     inputEl.focus();
 }
 
@@ -549,11 +548,9 @@ function applyDexReset() {
     if (typed === DEX_RESET_CONFIRM_CODE) {
         resetDexData(); // 화면 전환은 하지 않음(치트 코드 적용과 동일하게 같은 페이지에 머무름)
         dexResetInputEl.value = ''; // 치트 코드 입력창과 동일하게 성공 시 입력값 비움
-        dexResetFeedbackEl.textContent = '도감이 초기화되었습니다';
-        dexResetFeedbackEl.className = 'success';
+        setFieldFeedback(dexResetFeedbackEl, '도감이 초기화되었습니다', 'success');
     } else {
-        dexResetFeedbackEl.textContent = '알 수 없는 코드입니다';
-        dexResetFeedbackEl.className = 'error';
+        setFieldFeedback(dexResetFeedbackEl, '알 수 없는 코드입니다', 'error');
     }
 }
 
@@ -574,8 +571,7 @@ function applyDexCheatCode() {
     const numSpecies = numMatch ? String(Number(numMatch[2])) : null;
 
     if (numMatch && !NORMAL_BY_SPECIES[numSpecies]) {
-        dexCheatFeedbackEl.textContent = '없는 도감 번호입니다';
-        dexCheatFeedbackEl.className = 'error';
+        setFieldFeedback(dexCheatFeedbackEl, '없는 도감 번호입니다', 'error');
         return;
     } else if (numMatch) {
         const label = `${(POKEMON_DATA[dexRepresentativeId(numSpecies)] || {}).name || '???'}(No.${numSpecies.padStart(4, '0')})`;
@@ -585,21 +581,17 @@ function applyDexCheatCode() {
         }[numMatch[1]];
         set.add(numSpecies);
         writeDexToFirebase({ [`${path}/${numSpecies}`]: true });
-        dexCheatFeedbackEl.textContent = `${label}의 ${text}`;
-        dexCheatFeedbackEl.className = 'success';
+        setFieldFeedback(dexCheatFeedbackEl, `${label}의${MSG_BREAK} ${text}`, 'success');
     } else if (code === 'DexAll') {
         dexCheatDexAll = true;
         writeDexToFirebase({ cheatDexAll: true });
-        dexCheatFeedbackEl.textContent = '도감이 공개되었습니다';
-        dexCheatFeedbackEl.className = 'success';
+        setFieldFeedback(dexCheatFeedbackEl, '도감이 공개되었습니다', 'success');
     } else if (code === 'CaughtAll') {
         dexCheatCaughtAll = true;
         writeDexToFirebase({ cheatCaughtAll: true });
-        dexCheatFeedbackEl.textContent = '도감이 완성되었습니다';
-        dexCheatFeedbackEl.className = 'success';
+        setFieldFeedback(dexCheatFeedbackEl, '도감이 완성되었습니다', 'success');
     } else if (code) {
-        dexCheatFeedbackEl.textContent = '알 수 없는 코드입니다';
-        dexCheatFeedbackEl.className = 'error';
+        setFieldFeedback(dexCheatFeedbackEl, '알 수 없는 코드입니다', 'error');
         return;
     } else {
         return; // 빈 입력은 조용히 무시

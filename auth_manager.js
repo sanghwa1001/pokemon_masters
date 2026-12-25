@@ -34,14 +34,6 @@ function switchScreen(screen) {
     screen.classList.remove('hidden');
 }
 
-// alert() 대신 모달 안 한 줄에 결과를 표시하는 공용 헬퍼(#dex-cheat-feedback과 같은 방식)
-function setFieldFeedback(el, message, type) {
-    if (!el) return;
-    el.textContent = message || '';
-    el.classList.remove('success', 'error');
-    if (type) el.classList.add(type);
-}
-
 // 이메일 → DB 키(소문자 + '.'→','). 보안 규칙의 auth.token.email.toLowerCase().replace('.', ',')와 같은 값
 function emailKeyOf(email) {
     return String(email || '').trim().toLowerCase().replace(/\./g, ',');
@@ -201,6 +193,7 @@ function showLoginScreen(message, type) {
     if (isInAppBrowser) {
         googleLoginBtn.classList.add('hidden');
         inappNoticeEl.classList.remove('hidden');
+        setFieldFeedback(inappNoticeEl, '앱 안에서는\n구글 로그인을 할 수 없습니다\nChrome이나 Safari로 열어주세요');
         openExternalBtn.classList.toggle('hidden', !externalBrowserUrl());
     } else {
         googleLoginBtn.classList.remove('hidden');
@@ -221,15 +214,15 @@ function loginErrorMessage(e) {
         case 'auth/cancelled-popup-request':
             return '';
         case 'auth/popup-blocked':
-            return '로그인 창이 차단되었습니다. 팝업을 허용한 뒤 다시 시도해주세요.';
+            return `로그인 창이 차단되었습니다\n팝업을 허용한 뒤${MSG_BREAK} 다시 시도해주세요`;
         case 'auth/network-request-failed':
-            return '인터넷 연결을 확인해주세요.';
+            return `인터넷 연결을${MSG_BREAK} 확인해주세요`;
         case 'auth/unauthorized-domain':
-            return '이 주소에서는 로그인할 수 없습니다. (관리자: Firebase 승인된 도메인을 확인하세요)';
+            return `이 주소에서는${MSG_BREAK} 로그인할 수 없습니다\n(관리자: Firebase 도메인 등록 확인)`;
         case 'auth/operation-not-allowed':
-            return 'Google 로그인이 켜져 있지 않습니다. (관리자: Firebase 콘솔을 확인하세요)';
+            return 'Google 로그인이 꺼져 있습니다\n(관리자: Firebase 콘솔 확인)';
         default:
-            return '로그인하지 못했습니다. 잠시 후 다시 시도해주세요.' + (e && e.code ? ` (${e.code})` : '');
+            return `로그인하지 못했습니다\n잠시 후${MSG_BREAK} 다시 시도해주세요` + (e && e.code ? `\n(${e.code})` : '');
     }
 }
 
@@ -286,7 +279,7 @@ async function routeSignedInUser(user, token) {
         if (token !== authRouteToken) return;
         if (!studentSnap.exists()) {
             pendingLoginNotice = {
-                text: `등록되지 않은 계정입니다 (${user.email}). 선생님께 등록을 요청하세요.`,
+                text: `등록되지 않은 계정입니다\n(${user.email})\n선생님께 등록을 요청하세요`,
                 type: 'error'
             };
             await signOut(auth);
@@ -296,7 +289,7 @@ async function routeSignedInUser(user, token) {
     } catch (e) {
         console.error('계정 확인 실패', e);
         if (token !== authRouteToken) return;
-        pendingLoginNotice = { text: '계정 정보를 불러오지 못했습니다. 잠시 후 다시 로그인해주세요.', type: 'error' };
+        pendingLoginNotice = { text: `계정 정보를${MSG_BREAK} 불러오지 못했습니다\n잠시 후${MSG_BREAK} 다시 로그인해주세요`, type: 'error' };
         await signOut(auth).catch(() => {});
     }
 }
