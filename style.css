@@ -50,10 +50,11 @@ html, body {
     margin: 0;
     overflow: hidden;         /* 모바일 스크롤 방지 */
     touch-action: none;       /* 모바일 브라우저 기본 제스처(새로고침, 스와이프 등) 방지 */
+    background-color: #121212; /* 게임창 바깥(16:9가 아닌 화면에서 남는 곳) — 흰 메뉴와도, 어두운 배틀 배경과도 구분되는 색 */
     font-family: var(--pixel-font);
 }
 
-/* #game-frame: 포케로그와 같은 16:9로 비율 고정, 여백 없이 화면에 꽉 차게(남는 곳은 브라우저 기본 바탕색) — script.js가 이 너비를 읽어 #game-container를 scale()함 */
+/* #game-frame: 포케로그와 같은 16:9로 비율 고정, 여백 없이 화면에 꽉 차게 — script.js가 이 너비를 읽어 #game-container를 scale()함 */
 #game-frame {
     width: 100%;
     max-width: calc(100vh * 16 / 9);
