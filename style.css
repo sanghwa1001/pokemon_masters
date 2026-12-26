@@ -48,23 +48,18 @@ html, body {
     top: 0;
     left: 0;
     margin: 0;
-    /* 가장자리 15px 여백(모바일 세로 화면에서 좌우가 꽉 차지 않게) */
-    box-sizing: border-box;
-    padding: 15px;
     overflow: hidden;         /* 모바일 스크롤 방지 */
     touch-action: none;       /* 모바일 브라우저 기본 제스처(새로고침, 스와이프 등) 방지 */
-    background-color: #f0f0f0;
     font-family: var(--pixel-font);
 }
 
-/* #game-frame: 포케로그와 같은 16:9로 비율 고정 — script.js가 이 너비를 읽어 #game-container를 scale()함 */
+/* #game-frame: 포케로그와 같은 16:9로 비율 고정, 여백 없이 화면에 꽉 차게(남는 곳은 브라우저 기본 바탕색) — script.js가 이 너비를 읽어 #game-container를 scale()함 */
 #game-frame {
     width: 100%;
-    /* body의 15px 패딩을 뺀 크기 안에 16:9로 맞춤 */
-    max-width: calc((100vh - 30px) * 16 / 9);
-    max-width: calc((100dvh - 30px) * 16 / 9);
-    max-height: calc(100vh - 30px);
-    max-height: calc(100dvh - 30px);
+    max-width: calc(100vh * 16 / 9);
+    max-width: calc(100dvh * 16 / 9);
+    max-height: 100vh;
+    max-height: 100dvh;
     aspect-ratio: 16 / 9;
     flex-shrink: 0;
     display: flex;
@@ -80,10 +75,7 @@ html, body {
     flex-shrink: 0; /* #game-frame(flex)의 기본 row 방향 shrink 대상이 되어 가로만 눌리는 것 방지 —
                         크기 조절은 오직 JS transform:scale()로만 처리 */
     background-color: #ffffff;
-    border-radius: 6px;
     overflow: hidden;
-    /* 테두리는 그림자로 — border로 두면 안쪽이 640×360보다 작아져 포케로그 좌표와 어긋남 */
-    box-shadow: 0 0 0 4px #333, 0 10px 20px rgba(0,0,0,0.2);
     transform-origin: center center; /* 반응형 스케일링(JS) 시 중앙 기준으로 확대/축소 */
 }
 
